@@ -9,7 +9,7 @@ service cloud.firestore {
     function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && me().role == "admin"; }
     // Keep in sync with NEXT_PUBLIC_ADMIN_EMAILS.
     function bootstrapAdmin() {
-      return request.auth.token.email in ["omarahmedabdelazim2005@gmail.com", "shahdelhosiny21@gmail.com", "saraata002@gmail.com", "nadaalsaied21@gmail.com", "knada6325@gmail.com", "yassintube126@gmail.com", "basmala.a.attia@gmail.com"]
+      return request.auth.token.email in ["omarahmedabdelazim2005@gmail.com", "shahdelhosiny21@gmail.com", "saraata002@gmail.com", "nadaalsaied21@gmail.com", "knada6325@gmail.com", "yassintube126@gmail.com", "basmala.a.attia@gmail.com", "hodaabdo01204@gmail.com"]
         && request.auth.token.email_verified == true;
     }
     // accounts created before approvals existed have no "approved" field and stay active
