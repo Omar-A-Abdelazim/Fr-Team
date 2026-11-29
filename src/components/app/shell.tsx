@@ -64,6 +64,7 @@ const MEMBER_NAV = [
 
 const ADMIN_NAV = [
   { href: "/admin", label: "Overview", icon: BarChart3 },
+  { href: "/admin/sponsors", label: "All sponsors", icon: Building2 },
   { href: "/admin/ratings", label: "Ratings", icon: Star },
   { href: "/admin/accounts", label: "Accounts", icon: UserCheck },
   { href: "/admin/approvals", label: "New entries", icon: CheckCheck },
