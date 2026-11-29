@@ -51,6 +51,10 @@ export type Sponsor = {
   description: string;
   /** What the company is struggling with or missing; the AI builds the email's hook from it. */
   painPoint?: string;
+  /** Background AI research (JSON), the pain point it was based on, and when it ran. */
+  aiBrief?: string;
+  aiBriefPain?: string;
+  aiBriefAt?: unknown;
   status: SponsorStatus;
   refusal: Refusal | null;
   approved: boolean;

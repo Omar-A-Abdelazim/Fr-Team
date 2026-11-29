@@ -117,6 +117,7 @@ export async function createSponsor(
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  void requestAnalysis(ref.id);
   return ref.id;
 }
 
@@ -421,4 +422,50 @@ export async function cancelScheduled(id: string) {
 /** Saves a sponsor's pain point (owner or admin). Used from the email composer. */
 export async function setPainPoint(id: string, painPoint: string) {
   await updateDoc(doc(db, "sponsors", id), { painPoint: painPoint.trim().slice(0, 1000), updatedAt: serverTimestamp() });
+  void requestAnalysis(id);
+}
+
+/** Asks the server to research a sponsor in the background (fire and forget). */
+export async function requestAnalysis(sponsorId: string) {
+  try {
+    const { auth } = await import("./client");
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return;
+    await fetch("/api/sponsors/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ sponsorId }),
+      keepalive: true,
+    });
+  } catch {
+    // the cron backfill picks it up later
+  }
+}
+
+export type LibraryTemplate = { id: string; title: string; kind: string; body: string; addedBy?: string };
+
+/** Admin-curated example emails. */
+export function useEmailTemplates() {
+  const [items, setItems] = useState<LibraryTemplate[]>([]);
+  useEffect(
+    () =>
+      onSnapshot(
+        collection(db, "emailTemplates"),
+        (snap) => setItems(snap.docs.map((d) => ({ ...(d.data() as LibraryTemplate), id: d.id }))),
+        () => setItems([]),
+      ),
+    [],
+  );
+  return items;
+}
+
+export async function saveEmailTemplate(t: { id?: string; title: string; kind: string; body: string }, by: string) {
+  const data = { title: t.title.trim().slice(0, 120), kind: t.kind, body: t.body.trim().slice(0, 8000), addedBy: by, updatedAt: serverTimestamp() };
+  if (t.id) await updateDoc(doc(db, "emailTemplates", t.id), data);
+  else await setDoc(doc(collection(db, "emailTemplates")), { ...data, createdAt: serverTimestamp() });
+}
+
+export async function deleteEmailTemplate(id: string) {
+  const { deleteDoc } = await import("firebase/firestore");
+  await deleteDoc(doc(db, "emailTemplates", id));
 }

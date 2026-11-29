@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { FB_PROJECT, json } from "@/lib/server/auth";
 import { fieldsOf, fromFs, serviceAccountReady, serviceToken, type FsValue } from "@/lib/server/gcp";
 import { blobUrlOk, cairoDay, mailReady, sendFromTeamGmail } from "@/lib/server/mailer";
+import { analyzeCompany, briefFields } from "@/lib/server/analyze";
 
 // Called every few minutes by an outside cron (cron-job.org) with ?key=CRON_SECRET.
 // Sends scheduled emails whose time has come, logs them like normal sends, and marks the sponsor contacted.
@@ -41,8 +42,62 @@ async function patch(token: string, doc: string, data: Record<string, unknown>, 
   });
 }
 
+/** Researches sponsors that were never analysed (or whose pain point changed), a couple per run. */
+async function backfillBriefs(token: string, until: number) {
+  const q = await fs(token, ":runQuery", {
+    method: "POST",
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: "sponsors" }],
+        select: {
+          fields: ["name", "partnerType", "website", "email", "facebook", "instagram", "linkedin", "description", "painPoint", "aiBriefPain", "aiBriefAt"].map(
+            (f) => ({ fieldPath: f }),
+          ),
+        },
+      },
+    }),
+  });
+  if (!q.ok) return 0;
+  const docs = ((await q.json()) as { document?: Doc }[]).map((r) => r.document).filter((d): d is Doc => !!d);
+  const todo = docs.filter((d) => {
+    const at = fromFs(d.fields.aiBriefAt);
+    const pain = String(fromFs(d.fields.painPoint) ?? "");
+    return !at || String(fromFs(d.fields.aiBriefPain) ?? "") !== pain;
+  });
+  let done = 0;
+  for (const d of todo) {
+    if (Date.now() > until - 100_000) break;
+    const g = (k: string) => String(fromFs(d.fields[k]) ?? "");
+    const brief = await analyzeCompany(
+      {
+        name: g("name"),
+        partnerType: g("partnerType"),
+        website: g("website"),
+        email: g("email"),
+        facebook: g("facebook"),
+        instagram: g("instagram"),
+        linkedin: g("linkedin"),
+        notes: g("description"),
+        painPoint: g("painPoint"),
+      },
+      Math.min(Date.now() + 90_000, until - 5_000),
+    );
+    if (!brief) continue;
+    const fields = briefFields(brief, g("painPoint"));
+    const mask = Object.keys(fields).map((k) => `updateMask.fieldPaths=${k}`).join("&");
+    await fetch(`https://firestore.googleapis.com/v1/${d.name}?${mask}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ fields }),
+    }).catch(() => undefined);
+    done++;
+  }
+  return done;
+}
+
 export async function GET(req: Request) {
   await connection();
+  const runStarted = Date.now();
   if (!authorized(req)) return json({ error: "Not allowed." }, 401);
   if (!serviceAccountReady()) return json({ error: "FIREBASE_ADMIN_* env vars are missing." }, 503);
   if (!mailReady()) return json({ error: "GMAIL_USER / GMAIL_APP_PASSWORD are missing." }, 503);
@@ -144,5 +199,8 @@ export async function GET(req: Request) {
     results.push({ id, ok: true });
   }
 
-  return json({ checked: due.length, sent: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok) });
+  // Use the rest of the run to prepare company research for future emails.
+  const analyzed = await backfillBriefs(token, runStarted + 270_000).catch(() => 0);
+
+  return json({ checked: due.length, sent: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok), analyzed });
 }

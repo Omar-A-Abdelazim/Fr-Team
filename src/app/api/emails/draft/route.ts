@@ -1,22 +1,17 @@
 import { FIRESTORE, getCaller, isFail, json } from "@/lib/server/auth";
-import { ask, parseJson, readWebsite } from "@/lib/server/ai";
+import { ask, parseJson } from "@/lib/server/ai";
 import { domainOf } from "@/lib/duplicates";
+import { analyzeCompany, briefFields, parseBrief } from "@/lib/server/analyze";
+import { BUILT_IN_TEMPLATES, type EmailTemplate } from "@/lib/templates";
+import { GROUP_LABEL, GROUP_OF } from "@/lib/scoring";
+import type { PartnerType } from "@/types";
 
 export const maxDuration = 300;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const FREE_MAIL = /^(gmail|yahoo|hotmail|outlook|icloud|live)\./;
 
-type Brief = {
-  overview?: string;
-  offerings?: string;
-  market?: string;
-  momentum?: string;
-  needs?: string;
-  csr?: string;
-  angle?: string;
-  confidence?: string;
-};
+
 
 async function loadBranchFacts(token: string) {
   const res = await fetch(`${FIRESTORE}/settings/branch`, { headers: { Authorization: `Bearer ${token}` } });
@@ -38,9 +33,27 @@ async function loadSponsor(id: string, token: string) {
     email: g("email"),
     facebook: g("facebook"),
     linkedin: g("linkedin"),
+    instagram: g("instagram"),
     description: g("description"),
     painPoint: g("painPoint"),
+    aiBrief: g("aiBrief"),
+    aiBriefPain: g("aiBriefPain"),
   };
+}
+
+/** Admin-curated example emails (plus the built-in ones), used as extra style references. */
+async function loadLibrary(token: string): Promise<EmailTemplate[]> {
+  const res = await fetch(`${FIRESTORE}/emailTemplates?pageSize=50`, { headers: { Authorization: `Bearer ${token}` } });
+  const extra: EmailTemplate[] = [];
+  if (res.ok) {
+    const docs = ((await res.json()) as { documents?: { name: string; fields?: Record<string, { stringValue?: string }> }[] }).documents ?? [];
+    for (const d of docs) {
+      const f = d.fields ?? {};
+      const body = f.body?.stringValue ?? "";
+      if (body) extra.push({ id: d.name.split("/").pop()!, title: f.title?.stringValue ?? "", kind: f.kind?.stringValue ?? "", body });
+    }
+  }
+  return [...extra, ...BUILT_IN_TEMPLATES];
 }
 
 export async function POST(req: Request) {
@@ -84,51 +97,56 @@ async function handle(req: Request) {
   const sp = await loadSponsor(sponsorId, me.token);
   const emailDomain = domainOf(email);
   const site = sp?.website || (emailDomain && !FREE_MAIL.test(emailDomain) ? emailDomain : "");
-  const siteText = await readWebsite(site);
   const painPoint = painInput || sp?.painPoint || "";
-  const known = {
-    partnerType: sp?.partnerType || "",
-    website: site,
-    facebook: sp?.facebook || "",
-    linkedin: sp?.linkedin || "",
-    teamNotes: [sp?.description, context].filter(Boolean).join(" | "),
-  };
 
-  const branchFacts = await loadBranchFacts(me.token);
+  // Step 1: company research. Usually done in the background when the sponsor was logged;
+  // only run it now if it's missing or the pain point changed since.
+  let brief = sp?.aiBrief && sp.aiBriefPain === painPoint ? parseBrief(sp.aiBrief) : null;
+  let usedCache = !!brief;
+  if (!brief) {
+    brief = await analyzeCompany(
+      {
+        name: company,
+        partnerType: sp?.partnerType,
+        website: site,
+        email,
+        facebook: sp?.facebook,
+        instagram: sp?.instagram,
+        linkedin: sp?.linkedin,
+        notes: [sp?.description, context].filter(Boolean).join(" | "),
+        painPoint,
+      },
+      started + 55_000,
+    );
+    usedCache = false;
+    if (brief && sponsorId) {
+      const fields = briefFields(brief, painPoint);
+      const mask = Object.keys(fields).map((k) => `updateMask.fieldPaths=${k}`).join("&");
+      fetch(`${FIRESTORE}/sponsors/${encodeURIComponent(sponsorId)}?${mask}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${me.token}` },
+        body: JSON.stringify({ fields }),
+      }).catch(() => undefined);
+    }
+  }
+  brief = brief ?? {};
+  const research = { ok: Object.keys(brief).length > 0, usedSearch: !!brief.searched, sources: brief.sources ?? [] };
+
+  const [branchFacts, library] = await Promise.all([loadBranchFacts(me.token), loadLibrary(me.token)]);
+  const group = sp?.partnerType ? GROUP_LABEL[GROUP_OF[sp.partnerType as PartnerType]] : "";
+  const examples = [...library].sort((x, y) => Number(y.kind === group) - Number(x.kind === group)).slice(0, 4);
   const signature = [
     me.name || "FR team",
     me.position ? `${me.position}, IEEE MET Student Branch` : "Fundraising team, IEEE MET Student Branch",
     [me.email, me.phone].filter(Boolean).join(" · "),
   ].join("\n");
 
-  // Step 1: research brief.
-  const researchPrompt = (search: boolean) =>
-    [
-      `Build a short business brief about "${company}" (Egypt) for a student team that wants them as an event sponsor.`,
-      `What we already know: ${JSON.stringify(known)}`,
-      siteText ? `Text from their website:\n${siteText}` : "We couldn't read their website.",
-      search
-        ? "Use Google Search for: what they sell and to whom, their market position and competitors in Egypt, recent news (launches, expansion, campaigns, hiring, results), signs of how sales are going, their marketing focus and who they want to reach, and any CSR, education or youth programs and past event sponsorships."
-        : "Use the website text and what you reliably know. Don't guess.",
-      'Be factual. If something isn\'t known, write "unknown" rather than guessing.',
-      'Return ONLY JSON: {"overview": string, "offerings": string, "market": string, "momentum": string (recent news / how business seems to be going), "needs": string (what they likely care about now, e.g. brand awareness with young people, hiring engineers, launching a product), "csr": string, "angle": string (the single most convincing reason THIS company would sponsor a 300-student engineering event), "confidence": "high"|"medium"|"low"}',
-    ].join("\n\n");
-
-  const research = await ask(researchPrompt(true), {
-    search: true,
-    noSearchPrompt: researchPrompt(false),
-    timeoutMs: 30_000,
-    deadline: started + 55_000,
-  });
-  if (!research.ok && research.status === 503) return json({ error: research.error }, 503);
-  const brief: Brief = (research.ok && parseJson<Brief>(research.text)) || {};
-
   // Step 2: turn the company's pain point into the hook the email opens with.
   type Hook = { pain?: string; why?: string; hook?: string; bridge?: string; ask?: string; subject?: string };
   const hookPrompt = [
     `You help a student fundraising team write a cold email to ${company} (Egypt).`,
     `The team's read of the company's pain point / gap: ${painPoint || "(none given: infer the most likely one from the brief)"}`,
-    `Business brief: ${JSON.stringify(brief)}`,
+    `Business brief (with pain analysis and levers): ${JSON.stringify({ ...brief, sources: undefined })}`,
     `Our event and ask: ${purpose}`,
     "Analyse the pain point and design the email's hook:",
     "- pain: the problem in one plain sentence, in the company's terms.",
@@ -139,7 +157,7 @@ async function handle(req: Request) {
     `- subject: a natural email subject a person would write, 3 to 7 words, about the hook for ${company}. No sender name, no 'IEEE MET' prefix, no colons, no ALL CAPS, no emojis, no exclamation marks, never generic ('Partnership opportunity', 'Sponsorship proposal').`,
     'Return ONLY JSON: {"pain": string, "why": string, "hook": string, "bridge": string, "ask": string, "subject": string}',
   ].join("\n");
-  const hookRes = await ask(hookPrompt, { timeoutMs: 25_000, deadline: started + 80_000 });
+  const hookRes = await ask(hookPrompt, { timeoutMs: 25_000, deadline: started + (usedCache ? 35_000 : 80_000) });
   const hook: Hook = (hookRes.ok && parseJson<Hook>(hookRes.text)) || {};
 
   // Step 2: the email.
@@ -147,13 +165,16 @@ async function handle(req: Request) {
     "You write sponsorship outreach emails for the Fundraising (FR) team of the IEEE MET Student Branch (Mansoura, Egypt).",
     `Company: ${company}. Contact: ${contactName || "(no name given)"}.`,
     `Hook plan (use it): ${JSON.stringify(hook)}`,
-    `Business brief (for accuracy only): ${JSON.stringify(brief)}`,
+    `Business brief (for accuracy only): ${JSON.stringify({ ...brief, sources: undefined })}`,
     `Facts about our branch you may use (only these, never invent numbers): ${branchFacts || "(none: don't mention past numbers)"}`,
     `Purpose of this email: ${purpose}`,
     "",
     "THE TEMPLATE. Follow the FIRST reference email closely: same structure, same paragraph order, same tone, similar length, same kind of closing line. Keep its good sentences almost word for word where they still fit; change only what must change for this company.",
     ...(refs as string[]).map((r, i) => `--- Reference ${i + 1}${i === 0 ? " (the template)" : ""} ---\n${r.trim()}`),
     "--- End of references ---",
+    "More emails from our library that worked (learn their tone and wording; do NOT copy their event details):",
+    ...examples.map((t, i) => `--- Library ${i + 1}: ${t.title} ---\n${t.body.slice(0, 1800)}`),
+    "--- End of library ---",
     "",
     "Rules:",
     "- Replace the template's opening (and any 'I hope this email finds you well' / 'My name is' lines) with the hook from the hook plan, then the bridge. Everything else follows the template.",
@@ -193,7 +214,8 @@ async function handle(req: Request) {
         : brief.confidence === "low"
           ? "Little reliable information was found online. Check the facts before sending."
           : "",
-    siteText ? `Read their website (${site}).` : "",
+    brief.site ? `Read their website (${brief.site}).` : "",
+    usedCache ? "Used the research saved when this sponsor was logged." : "",
     ...lines,
   ]
     .filter(Boolean)

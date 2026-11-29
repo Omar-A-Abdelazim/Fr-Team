@@ -78,6 +78,12 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    // Example emails the AI learns from. Admins curate them.
+    match /emailTemplates/{id} {
+      allow read: if isApproved();
+      allow write: if isAdmin();
+    }
+
     match /settings/{doc} {
       allow read: if isApproved();
       allow write: if isAdmin();

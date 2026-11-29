@@ -32,6 +32,8 @@ import { toast } from "sonner";
 import { auth } from "@/lib/firebase/client";
 import { setPainPoint, setStatus, useSponsors } from "@/lib/firebase/data";
 import { useAuth } from "@/lib/firebase/auth-context";
+import { TemplatePicker } from "@/components/templates/template-picker";
+import { useAllTemplates, type LibraryItem } from "@/components/templates/shared";
 import { SentCelebration } from "@/components/fx/sent-celebration";
 import { ModeToggle, ScheduleForm, ScheduledDone, scheduleEmails, type SendMode } from "@/components/scheduled/schedule-panel";
 import { cn } from "@/lib/utils";
@@ -673,6 +675,23 @@ function SetupStep({
   uploading: boolean;
 }) {
   const manual = mode === "manual";
+  const { items: libraryItems } = useAllTemplates();
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [focusIdx, setFocusIdx] = useState(0);
+  const [replacing, setReplacing] = useState<{ idx: number; t: LibraryItem } | null>(null);
+
+  function fillRef(idx: number, t: LibraryItem) {
+    setRefs((p) => p.map((x, j) => (j === idx ? t.body : x)));
+    toast.success(`Added "${t.title}" as reference email ${idx + 1}.`);
+  }
+  function pickTemplate(t: LibraryItem) {
+    setPickerOpen(false);
+    const focused = Math.min(focusIdx, refs.length - 1);
+    if (!refs[focused]?.trim()) return fillRef(focused, t);
+    const empty = refs.findIndex((r) => !r.trim());
+    if (empty >= 0) return fillRef(empty, t);
+    setReplacing({ idx: 0, t });
+  }
   return (
     <div className="space-y-6">
       <div
@@ -742,6 +761,7 @@ function SetupStep({
                       rows={5}
                       dir="auto"
                       value={r}
+                      onFocus={() => setFocusIdx(i)}
                       onChange={(e) => setRefs((p) => p.map((x, j) => (j === i ? e.target.value : x)))}
                       className={cn(FIELD, "py-3")}
                     />
@@ -767,15 +787,35 @@ function SetupStep({
             {errors.refs}
           </p>
         )}
-        {refs.length < 3 && (
+        {replacing && (
+          <div role="alert" className="flex flex-col gap-2 rounded-xl border border-amber/40 bg-amber/10 p-3 text-sm sm:flex-row sm:items-center">
+            <span className="flex-1">All reference slots are filled. Replace reference email {replacing.idx + 1} with &ldquo;{replacing.t.title}&rdquo;?</span>
+            <span className="flex gap-2">
+              <button type="button" onClick={() => { fillRef(replacing.idx, replacing.t); setReplacing(null); }} className="h-10 rounded-xl bg-amber px-4 font-semibold text-[#071a33]">Replace it</button>
+              <button type="button" onClick={() => setReplacing(null)} className="h-10 rounded-xl border border-line px-4 font-semibold hover:bg-fg/5">Keep mine</button>
+            </span>
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {refs.length < 3 && (
+            <button
+              type="button"
+              onClick={() => setRefs((p) => [...p, ""])}
+              className="inline-flex h-10 items-center gap-2 rounded-xl border border-line px-4 text-sm font-semibold hover:bg-fg/5"
+            >
+              <Plus className="size-4" /> Add reference email
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => setRefs((p) => [...p, ""])}
+            onClick={() => setPickerOpen(true)}
             className="inline-flex h-10 items-center gap-2 rounded-xl border border-line px-4 text-sm font-semibold hover:bg-fg/5"
           >
-            <Plus className="size-4" /> Add reference email
+            <FileText className="size-4" aria-hidden /> Use a saved template
           </button>
-        )}
+        </div>
+        {libraryItems.length > 0 && <p className="text-xs text-muted">The AI also learns from {libraryItems.length} templates in the library.</p>}
+        <TemplatePicker open={pickerOpen} onClose={() => setPickerOpen(false)} onPick={pickTemplate} />
       </section>
       )}
 

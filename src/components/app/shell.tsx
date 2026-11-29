@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/firebase/auth-context";
 import { useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
-import { Inbox, UserCheck, BarChart3, Building2, CheckCheck, LogOut, Mail, Sparkles, Star, Trophy } from "lucide-react";
+import { Inbox, LibraryBig, UserCheck, BarChart3, Building2, CheckCheck, LogOut, Mail, Sparkles, Star, Trophy } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
@@ -69,6 +69,7 @@ const ADMIN_NAV = [
   { href: "/admin/approvals", label: "New entries", icon: CheckCheck },
   { href: "/admin/insights", label: "Refusal insights", icon: Sparkles },
   { href: "/admin/emails", label: "Email composer", icon: Mail },
+  { href: "/admin/templates", label: "Templates", icon: LibraryBig },
 ];
 
 export function Shell({ children, variant }: { children: React.ReactNode; variant: "member" | "admin" }) {
@@ -167,7 +168,7 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
       </aside>
 
       {/* mobile bottom nav */}
-      <nav className="fixed inset-x-3 bottom-3 z-40 flex justify-around gap-0.5 rounded-2xl border border-line bg-raised/95 p-1.5 backdrop-blur lg:hidden">
+      <nav className="fixed inset-x-3 bottom-3 z-40 flex justify-around overflow-x-auto gap-0.5 rounded-2xl border border-line bg-raised/95 p-1.5 backdrop-blur lg:hidden">
         {nav.map((item) => {
           const active = pathname === item.href;
           return (

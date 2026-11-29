@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Envelope } from "@/components/auth/shapes";
+import { ResearchSection } from "@/components/templates/research-section";
 import { RefusalDialog } from "@/components/member/refusal-dialog";
 import { formatExact } from "@/components/sent/meta";
 import type { SheetRow } from "@/components/tables/emails-table";
@@ -269,6 +270,10 @@ export function EmailPanel({
                     </p>
                   </Section>
                 )}
+
+                <Section title="AI research">
+                  <ResearchSection sponsor={sponsor} readOnly={readOnly} />
+                </Section>
 
                 <Section title="Email">
                   {email ? (
