@@ -39,7 +39,7 @@ export async function POST(req: Request) {
       purpose ? `What the email is for: ${purpose}` : "",
       `The member's email:\n${body || "(empty so far)"}`,
       "Give 3 to 5 suggestions. Each is ONE ready-to-paste sentence or short paragraph in the same language and tone as the email, plus a short title and where it fits.",
-      "Good suggestions: a hook about their pain point, a concrete benefit tied to their business, a relevant true fact about them, a sharper ask fitted to what they do, a clear next step. Never invent facts or numbers; skip what's already in the email.",
+      "Good suggestions: a hook that finds common ground between them and us (their goals or pain point and our community/event), a short hint at what they'd gain (no detailed benefit lists), a relevant true fact about them, a clear next step. Keep the invitation general: never suggest asking for cash/money or listing exactly what we want. Never invent facts, numbers or dates; skip what's already in the email.",
       'Return ONLY JSON: {"suggestions": [{"title": string, "text": string, "where": "opening"|"middle"|"before closing"|"subject"}]}',
     ]
       .filter(Boolean)
