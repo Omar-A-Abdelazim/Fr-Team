@@ -48,10 +48,11 @@ export const MOCK_MEMBERS: Member[] = [
   },
 ];
 
-type SponsorDraft = Omit<Sponsor, "points">;
+type SponsorDraft = Omit<Sponsor, "points" | "instagram"> & { instagram?: string };
 
 const withPoints = (sponsor: SponsorDraft): Sponsor => ({
   ...sponsor,
+  instagram: sponsor.instagram ?? "",
   points: sponsor.approved ? POINTS[sponsor.partnerType] : 0,
 });
 

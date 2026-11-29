@@ -6,6 +6,7 @@ import { Avatar } from "@/components/admin/avatar";
 import { computeTeam } from "@/components/admin/stats";
 import { useAuth } from "@/lib/firebase/auth-context";
 import { useMembers, useSponsors } from "@/lib/firebase/data";
+import { formatScoreBreakdown } from "@/lib/scoring";
 import { cn } from "@/lib/utils";
 
 export function Leaderboard() {
@@ -16,9 +17,25 @@ export function Leaderboard() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-8">
-      <header>
-        <h1 className="font-display text-3xl font-bold">Leaderboard</h1>
-        <p className="mt-1 text-muted">Points from approved sponsors. Fund 5, Catering 3, Host 2, Courses 1.</p>
+      <header className="space-y-3">
+        <div>
+          <h1 className="font-display text-3xl font-bold">Leaderboard</h1>
+          <p className="mt-1 text-muted">Ranked by points earned across logged data, closed deals, and reasoned refusals.</p>
+        </div>
+        <div className="grid gap-2 rounded-2xl border border-line bg-raised p-4 text-xs text-muted sm:grid-cols-3">
+          <div>
+            <p className="font-semibold text-fg">Logging new data</p>
+            <p className="mt-0.5">Fund 5 · Catering &amp; Materials 3 · Host 2 · Courses &amp; Technical 1</p>
+          </div>
+          <div>
+            <p className="font-semibold text-mint">Closing a deal (extra)</p>
+            <p className="mt-0.5">Fund +15 · Catering &amp; Materials +13 · Host +12 · Courses &amp; Technical +10</p>
+          </div>
+          <div>
+            <p className="font-semibold text-coral">Refusal with reason</p>
+            <p className="mt-0.5">+3 points for any category</p>
+          </div>
+        </div>
       </header>
 
       {loading ? (
@@ -46,11 +63,14 @@ export function Leaderboard() {
                     {row.member.name}
                     {row.member.id === profile?.id && <span className="ml-2 text-xs text-sky">You</span>}
                   </p>
-                  <p className="text-sm text-muted">
+                  <p className="truncate text-sm text-muted">
                     {row.entries} logged · {row.won} won
+                    {row.points > 0 ? ` · ${formatScoreBreakdown(row.score)}` : ""}
                   </p>
                 </div>
-                <span className="font-display text-2xl font-extrabold text-gold">{row.points}</span>
+                <span title={formatScoreBreakdown(row.score)} className="font-display text-2xl font-extrabold text-gold">
+                  {row.points}
+                </span>
               </motion.li>
             ))}
           </ol>

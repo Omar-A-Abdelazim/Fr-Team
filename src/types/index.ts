@@ -26,6 +26,16 @@ export type Refusal = {
   memberSelfAssessment: string;
 };
 
+export type DuplicateField = "email" | "phone" | "website" | "facebook" | "instagram" | "linkedin";
+
+export type DuplicateFlag = {
+  matchId?: string | null;
+  matchName?: string | null;
+  matchedOn?: DuplicateField[];
+  reason: string;
+  byAi: boolean;
+};
+
 export type Sponsor = {
   id: string;
   ownerId: string;
@@ -33,6 +43,7 @@ export type Sponsor = {
   name: string;
   partnerType: PartnerType;
   facebook: string;
+  instagram: string;
   linkedin: string;
   phone: string;
   email: string;
@@ -44,7 +55,8 @@ export type Sponsor = {
   points: number;
   reviewed?: boolean;
   /** Why this entry is waiting for an admin: the likely duplicate and the reason. */
-  duplicateFlag?: { matchId?: string | null; matchName?: string | null; reason: string; byAi: boolean } | null;
+  duplicateFlag?: DuplicateFlag | null;
+  statusHistory?: { status: SponsorStatus; by: string; at?: unknown }[];
   createdAt?: string;
   updatedAt: string;
 };

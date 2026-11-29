@@ -37,13 +37,15 @@ service cloud.firestore {
         // auto-approval: points must match the partner type exactly, or be 0 when not approved
         && ((request.resource.data.approved == false && request.resource.data.points == 0)
             || (request.resource.data.approved == true
-                && request.resource.data.points == {"Fund": 5, "Catering": 3, "Host": 2, "Courses": 1, "Technical": 1, "Logistics": 2}[request.resource.data.partnerType]))
+                && request.resource.data.points == {"Fund": 5, "Catering": 3, "Host": 2, "Courses": 1, "Technical": 1, "Logistics": 3}[request.resource.data.partnerType]))
         && request.resource.data.reviewed == false
         && request.resource.data.name is string
-        && request.resource.data.name.size() > 1;
-      // owners edit their own entries but never approval or points
+        && request.resource.data.name.size() > 1
+        && (!("instagram" in request.resource.data) || request.resource.data.instagram is string)
+        && (!("duplicateFlag" in request.resource.data) || request.resource.data.duplicateFlag == null || request.resource.data.duplicateFlag is map);
+      // owners edit their own entries but never approval, points, or duplicate flags
       allow update: if (isApproved() && resource.data.ownerId == request.auth.uid
-                        && !changes(["ownerId", "approved", "reviewed", "points", "approvedAt"]))
+                        && !changes(["ownerId", "approved", "reviewed", "points", "approvedAt", "duplicateFlag"]))
                     || isAdmin();
       allow delete: if isAdmin();
     }

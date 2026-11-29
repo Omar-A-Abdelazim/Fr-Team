@@ -2,6 +2,7 @@
 
 import { motion } from "framer-motion";
 import { CountUp } from "@/components/motion/count-up";
+import { formatScoreBreakdown, type ScoreParts } from "@/lib/scoring";
 
 const RANKS = [
   { name: "Rookie", at: 0 },
@@ -13,10 +14,12 @@ const RANKS = [
 export function MyHeader({
   name,
   points,
+  breakdown,
   stats,
 }: {
   name: string;
   points: number;
+  breakdown?: ScoreParts;
   stats: { label: string; value: number; color: string }[];
 }) {
   const idx = RANKS.findLastIndex((r) => points >= r.at);
@@ -99,6 +102,9 @@ export function MyHeader({
             <p className="text-sm text-muted">
               {next ? `${next.at - points} points to ${next.name}` : "Top rank reached"}
             </p>
+            {breakdown && points > 0 && (
+              <p className="mt-1 text-xs text-muted">{formatScoreBreakdown(breakdown)}</p>
+            )}
           </div>
         </div>
       </div>

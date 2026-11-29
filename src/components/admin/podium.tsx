@@ -2,6 +2,7 @@
 
 import { motion } from "framer-motion";
 import { Crown, Trophy } from "lucide-react";
+import { formatScoreBreakdown } from "@/lib/scoring";
 import { Avatar } from "./avatar";
 import type { TeamRow } from "./stats";
 
@@ -51,7 +52,7 @@ export function Podium({ team }: { team: TeamRow[] }) {
                   ...(first ? { boxShadow: "0 0 40px 2px color-mix(in srgb, var(--gold) 45%, transparent)" } : {}),
                 }}
               >
-                <div className="text-center">
+                <div className="text-center" title={formatScoreBreakdown(row.score)}>
                   <div className={`font-display font-bold ${first ? "text-2xl text-gold sm:text-3xl" : "text-xl sm:text-2xl"}`}>{row.points}</div>
                   <div className="text-xs text-muted">points</div>
                 </div>

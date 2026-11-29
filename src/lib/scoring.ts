@@ -19,6 +19,12 @@ export const GROUP_LABEL: Record<PointGroup, string> = {
   Courses: "Courses & Technical",
 };
 
+export const PARTNER_GROUPS: PointGroup[] = ["Fund", "Catering", "Host", "Courses"];
+
+export function typeLabel(type: PartnerType): string {
+  return GROUP_LABEL[GROUP_OF[type] ?? "Courses"];
+}
+
 /** Points for logging new data (once the entry counts, i.e. it isn't waiting as a possible duplicate). */
 export const COLLECT_POINTS: Record<PointGroup, number> = { Fund: 5, Catering: 3, Host: 2, Courses: 1 };
 /** Extra points for closing a deal (on top of the data points). */
@@ -27,6 +33,14 @@ export const DEAL_POINTS: Record<PointGroup, number> = { Fund: 15, Catering: 13,
 export const REFUSAL_POINTS = 3;
 
 export type ScoreParts = { collect: number; deal: number; refusal: number; total: number };
+
+export function formatScoreBreakdown(p: ScoreParts): string {
+  const parts: string[] = [];
+  if (p.collect) parts.push(`${p.collect} data`);
+  if (p.deal) parts.push(`${p.deal} deal`);
+  if (p.refusal) parts.push(`${p.refusal} refusal`);
+  return parts.length ? parts.join(" · ") : "0 pts";
+}
 
 const isDeal = (s: Sponsor) => s.status === "accepted" || s.status === "closed";
 const isReasonedRefusal = (s: Sponsor) => s.status === "refused" && !!s.refusal?.category;
@@ -87,16 +101,76 @@ export function scoreEvents(s: Sponsor): { at: number; kind: keyof Omit<ScorePar
   return out;
 }
 
+const CAIRO_TZ = "Africa/Cairo";
+const WEEKDAY_NUM: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+
+function cairoParts(ms: number) {
+  const fmt = new Intl.DateTimeFormat("en-US", {
+    timeZone: CAIRO_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+  const map: Record<string, string> = {};
+  for (const p of fmt.formatToParts(ms)) {
+    if (p.type !== "literal") map[p.type] = p.value;
+  }
+  return {
+    year: Number(map.year),
+    month: Number(map.month),
+    day: Number(map.day),
+    weekday: WEEKDAY_NUM[map.weekday] ?? 0,
+    hour: Number(map.hour) % 24,
+    minute: Number(map.minute),
+    second: Number(map.second),
+  };
+}
+
+function cairoMidnightUtc(year: number, month: number, day: number): number {
+  let guess = Date.UTC(year, month - 1, day, 0, 0, 0, 0) - 2 * 3600 * 1000;
+  for (let i = 0; i < 3; i++) {
+    const p = cairoParts(guess);
+    const desired = Date.UTC(year, month - 1, day, 0, 0, 0, 0);
+    const actual = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second, 0);
+    const diff = desired - actual;
+    if (diff === 0) break;
+    guess += diff;
+  }
+  return guess;
+}
+
 /** Weeks run Saturday 00:00 → Friday 23:59, Cairo time. Returns [start, end) in ms. */
 export function weekRange(offsetWeeks = 0, now = Date.now()): [number, number] {
-  const cairo = new Date(new Date(now).toLocaleString("en-US", { timeZone: "Africa/Cairo" }));
-  const shift = now - cairo.getTime(); // Cairo wall-clock → UTC ms
-  const daysSinceSat = (cairo.getDay() + 1) % 7;
-  const start = new Date(cairo);
-  start.setHours(0, 0, 0, 0);
-  start.setDate(start.getDate() - daysSinceSat - 7 * offsetWeeks);
-  const s = start.getTime() + shift;
-  return [s, s + 7 * 24 * 3600 * 1000];
+  const cur = cairoParts(now);
+  const daysSinceSat = (cur.weekday + 1) % 7;
+  const satRef = new Date(Date.UTC(cur.year, cur.month - 1, cur.day - daysSinceSat - 7 * offsetWeeks));
+  const start = cairoMidnightUtc(satRef.getUTCFullYear(), satRef.getUTCMonth() + 1, satRef.getUTCDate());
+  const endRef = new Date(Date.UTC(satRef.getUTCFullYear(), satRef.getUTCMonth(), satRef.getUTCDate() + 7));
+  const end = cairoMidnightUtc(endRef.getUTCFullYear(), endRef.getUTCMonth() + 1, endRef.getUTCDate());
+  return [start, end];
+}
+
+export function formatWeekRange(startMs: number, endMs: number, now = startMs): string {
+  const dayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: CAIRO_TZ, day: "numeric" });
+  const monFmt = new Intl.DateTimeFormat("en-GB", { timeZone: CAIRO_TZ, month: "short" });
+  const yrFmt = new Intl.DateTimeFormat("en-GB", { timeZone: CAIRO_TZ, year: "numeric" });
+  const last = endMs - 1;
+  const sd = dayFmt.format(startMs);
+  const ed = dayFmt.format(last);
+  const sm = monFmt.format(startMs);
+  const em = monFmt.format(last);
+  const sy = yrFmt.format(startMs);
+  const ey = yrFmt.format(last);
+  const cy = yrFmt.format(now);
+  if (sy !== ey) return `${sd} ${sm} ${sy} – ${ed} ${em} ${ey}`;
+  const yrSuffix = sy !== cy ? ` ${sy}` : "";
+  if (sm === em) return `${sd}–${ed} ${sm}${yrSuffix}`;
+  return `${sd} ${sm} – ${ed} ${em}${yrSuffix}`;
 }
 
 export type Rating = { memberId: string; points: ScoreParts; stars: number; bonus: boolean };

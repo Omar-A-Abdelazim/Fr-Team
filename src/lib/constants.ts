@@ -6,7 +6,7 @@ export const POINTS: Record<PartnerType, number> = {
   Host: 2,
   Courses: 1,
   Technical: 1,
-  Logistics: 2,
+  Logistics: 3,
 };
 
 export const PARTNER_TYPES = Object.keys(POINTS) as PartnerType[];
@@ -40,6 +40,6 @@ export const TYPE_COLOR: Record<PartnerType, string> = {
   Catering: "var(--mint)",
   Host: "var(--sky)",
   Courses: "var(--blue)",
-  Technical: "#a78bfa",
-  Logistics: "var(--amber)",
+  Technical: "var(--blue)",
+  Logistics: "var(--mint)",
 };

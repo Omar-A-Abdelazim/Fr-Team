@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/firebase/auth-context";
 import { useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
-import { Inbox, UserCheck, BarChart3, Building2, CheckCheck, LogOut, Mail, Sparkles, Trophy } from "lucide-react";
+import { Inbox, UserCheck, BarChart3, Building2, CheckCheck, LogOut, Mail, Sparkles, Star, Trophy } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
@@ -64,6 +64,7 @@ const MEMBER_NAV = [
 
 const ADMIN_NAV = [
   { href: "/admin", label: "Overview", icon: BarChart3 },
+  { href: "/admin/ratings", label: "Ratings", icon: Star },
   { href: "/admin/accounts", label: "Accounts", icon: UserCheck },
   { href: "/admin/approvals", label: "New entries", icon: CheckCheck },
   { href: "/admin/insights", label: "Refusal insights", icon: Sparkles },
@@ -166,17 +167,20 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
       </aside>
 
       {/* mobile bottom nav */}
-      <nav className="fixed inset-x-3 bottom-3 z-40 flex justify-around rounded-2xl border border-line bg-raised/95 p-1.5 backdrop-blur lg:hidden">
+      <nav className="fixed inset-x-3 bottom-3 z-40 flex justify-around gap-0.5 rounded-2xl border border-line bg-raised/95 p-1.5 backdrop-blur lg:hidden">
         {nav.map((item) => {
           const active = pathname === item.href;
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={cn("flex flex-1 flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px]", active ? "bg-blue/15 text-fg" : "text-muted")}
+              className={cn(
+                "flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] sm:text-[11px]",
+                active ? "bg-blue/15 text-fg" : "text-muted",
+              )}
             >
-              <item.icon className="size-5" aria-hidden />
-              {item.label}
+              <item.icon className="size-5 shrink-0" aria-hidden />
+              <span className="max-w-full truncate">{item.label}</span>
             </Link>
           );
         })}

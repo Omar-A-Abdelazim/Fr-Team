@@ -9,9 +9,10 @@ import { StatusBadge } from "@/components/app/shell";
 import { MyHeader } from "@/components/member/my-header";
 import { AddSponsor } from "@/components/member/add-sponsor";
 import { RefusalDialog } from "@/components/member/refusal-dialog";
-import { POINTS, STATUS_META, STATUSES, TYPE_COLOR } from "@/lib/constants";
+import { STATUS_META, STATUSES, TYPE_COLOR } from "@/lib/constants";
 import { useAuth } from "@/lib/firebase/auth-context";
 import { createSponsor, setStatus, useSponsors } from "@/lib/firebase/data";
+import { COLLECT_POINTS, DEAL_POINTS, GROUP_OF, REFUSAL_POINTS, formatScoreBreakdown, scoreOf, sumScores, typeLabel } from "@/lib/scoring";
 import type { Sponsor, SponsorStatus } from "@/types";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +33,27 @@ function LinkedInIcon() {
   );
 }
 
+function InstagramIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-4" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="3" width="18" height="18" rx="5" />
+      <circle cx="12" cy="12" r="4" />
+      <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+function socialLink(v: string, ig = false) {
+  const s = v.trim();
+  if (!s) return "";
+  if (/^https?:\/\//i.test(s)) return s;
+  if (ig) {
+    if (s.startsWith("@")) return `https://instagram.com/${s.slice(1)}`;
+    if (!s.includes(".") && !s.includes("/")) return `https://instagram.com/${s}`;
+  }
+  return `https://${s}`;
+}
+
 export function Workspace() {
   const { profile } = useAuth();
   const me = profile!;
@@ -44,7 +66,8 @@ export function Workspace() {
   const [refusing, setRefusing] = useState<Sponsor | null>(null);
 
   const mine = sponsors.filter((s) => s.ownerId === CURRENT_USER_ID);
-  const points = mine.reduce((a, s) => a + s.points, 0);
+  const myScore = sumScores(mine);
+  const points = myScore.total;
 
   const rows = useMemo(() => {
     const base = scope === "mine" ? sponsors.filter((s) => s.ownerId === CURRENT_USER_ID) : sponsors;
@@ -63,8 +86,9 @@ export function Workspace() {
       return;
     }
     if (status === "accepted" || status === "closed") {
+      const dealPts = DEAL_POINTS[GROUP_OF[s.partnerType]];
       confetti({ particleCount: 140, spread: 80, origin: { y: 0.6 }, colors: ["#f5b83d", "#4cc3f2", "#3dd6a3", "#ffffff"] });
-      toast.success(`${s.name} accepted`, { description: "Deal won. Nice work!" });
+      toast.success(`${s.name} accepted (+${dealPts} pts)`, { description: "Deal won. Nice work!" });
     }
   }
 
@@ -73,6 +97,7 @@ export function Workspace() {
       <MyHeader
         name={me.name.split(" ")[0]}
         points={points}
+        breakdown={myScore}
         stats={[
           { label: "Logged", value: mine.length, color: "var(--fg)" },
           { label: "Approved", value: mine.filter((s) => s.approved).length, color: "var(--sky)" },
@@ -147,6 +172,7 @@ export function Workspace() {
             {rows.map((s, i) => {
               const editable = s.ownerId === CURRENT_USER_ID;
               const meta = STATUS_META[s.status];
+              const sc = scoreOf(s);
               return (
                 <motion.li
                   layout
@@ -176,12 +202,17 @@ export function Workspace() {
                         {s.approved && <BadgeCheck className="size-4 shrink-0 text-sky" aria-label="Approved" />}
                       </p>
                       <p className="text-sm text-muted">
-                        {s.partnerType}
+                        {typeLabel(s.partnerType)}
                         {scope === "team" && ` · ${s.ownerName}`}
                       </p>
                     </div>
-                    {s.points > 0 && (
-                      <span className="rounded-full bg-gold/15 px-2 py-0.5 text-xs font-bold text-gold">+{s.points}</span>
+                    {sc.total > 0 && (
+                      <span
+                        title={formatScoreBreakdown(sc)}
+                        className="rounded-full bg-gold/15 px-2 py-0.5 text-xs font-bold text-gold"
+                      >
+                        +{sc.total}
+                      </span>
                     )}
                   </div>
 
@@ -212,12 +243,17 @@ export function Workspace() {
                     )}
                     <div className="flex gap-1 text-muted">
                       {s.linkedin && (
-                        <a href={s.linkedin} target="_blank" rel="noreferrer" aria-label={`${s.name} on LinkedIn`} className="grid size-8 place-items-center rounded-full hover:bg-fg/5 hover:text-fg">
+                        <a href={socialLink(s.linkedin)} target="_blank" rel="noreferrer" aria-label={`${s.name} on LinkedIn`} className="grid size-8 place-items-center rounded-full hover:bg-fg/5 hover:text-fg">
                           <LinkedInIcon />
                         </a>
                       )}
+                      {s.instagram && (
+                        <a href={socialLink(s.instagram, true)} target="_blank" rel="noreferrer" aria-label={`${s.name} on Instagram`} className="grid size-8 place-items-center rounded-full hover:bg-fg/5 hover:text-fg">
+                          <InstagramIcon />
+                        </a>
+                      )}
                       {s.website && (
-                        <a href={s.website.startsWith("http") ? s.website : `https://${s.website}`} target="_blank" rel="noreferrer" aria-label={`${s.name} website`} className="grid size-8 place-items-center rounded-full hover:bg-fg/5 hover:text-fg">
+                        <a href={socialLink(s.website)} target="_blank" rel="noreferrer" aria-label={`${s.name} website`} className="grid size-8 place-items-center rounded-full hover:bg-fg/5 hover:text-fg">
                           <Globe className="size-4" />
                         </a>
                       )}
@@ -257,20 +293,18 @@ export function Workspace() {
         open={adding}
         onClose={() => setAdding(false)}
         pool={sponsors}
-        onSave={async (d, possibleDuplicate, flag) => {
+        ownerName={me.name}
+        onSave={async (d, flag) => {
           try {
-            await createSponsor(d, { id: me.id, name: me.name }, possibleDuplicate, flag);
+            await createSponsor(d, { id: me.id, name: me.name }, flag);
             setScope("mine");
             setFilter("all");
-            if (possibleDuplicate && flag?.byAi) {
-              toast.success("Saved. An admin will check it before points are added.");
-            } else {
-              toast.success(possibleDuplicate ? `${d.name} logged` : `${d.name} logged, +${POINTS[d.partnerType]} points`, {
-                description: possibleDuplicate
-                  ? "It looked like another entry, so an admin will check it before points are added."
-                  : "It shows up for the whole team now.",
-              });
-            }
+            const pts = COLLECT_POINTS[GROUP_OF[d.partnerType]];
+            toast.success(`${d.name} logged, +${pts} points`, {
+              description: flag
+                ? "Flagged for admin review because of a matching contact field."
+                : "It shows up for the whole team now.",
+            });
             return true;
           } catch (e) {
             toast.error(e instanceof Error ? e.message : "Couldn't save. Try again.");
@@ -288,7 +322,7 @@ export function Workspace() {
           if (!refusing) return;
           try {
             await setStatus(refusing.id, "refused", me.id, r);
-            toast(`Refusal saved for ${refusing.name}`);
+            toast.success(`Refusal saved for ${refusing.name} (+${REFUSAL_POINTS} pts)`);
             setRefusing(null);
           } catch {
             toast.error("Couldn't save the refusal. Try again.");

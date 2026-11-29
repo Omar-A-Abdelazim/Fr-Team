@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  deleteDoc,
   getDoc,
   setDoc,
   where,
@@ -18,9 +19,10 @@ import {
 } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { db } from "./client";
-import { POINTS } from "@/lib/constants";
-import { domainOf } from "@/lib/duplicates";
-import type { Member, Refusal, RefusalCategory, Sponsor, SponsorStatus } from "@/types";
+import { COLLECT_POINTS, GROUP_OF } from "@/lib/scoring";
+import type { DuplicateFlag, Member, PartnerType, Refusal, RefusalCategory, Sponsor, SponsorStatus } from "@/types";
+
+export type { DuplicateFlag };
 
 function iso(v: unknown) {
   return v instanceof Timestamp ? v.toDate().toISOString() : typeof v === "string" ? v : new Date().toISOString();
@@ -39,7 +41,19 @@ export function useSponsors(enabled = true) {
         setSponsors(
           snap.docs.map((d) => {
             const x = d.data();
-            return { ...(x as Sponsor), id: d.id, updatedAt: iso(x.updatedAt), createdAt: iso(x.createdAt) };
+            return {
+              ...(x as Sponsor),
+              id: d.id,
+              facebook: typeof x.facebook === "string" ? x.facebook : "",
+              instagram: typeof x.instagram === "string" ? x.instagram : "",
+              linkedin: typeof x.linkedin === "string" ? x.linkedin : "",
+              phone: typeof x.phone === "string" ? x.phone : "",
+              email: typeof x.email === "string" ? x.email : "",
+              website: typeof x.website === "string" ? x.website : "",
+              description: typeof x.description === "string" ? x.description : "",
+              updatedAt: iso(x.updatedAt),
+              createdAt: x.createdAt ? iso(x.createdAt) : undefined,
+            };
           }),
         );
         setLoading(false);
@@ -65,59 +79,44 @@ export function useMembers(enabled = true) {
   return members;
 }
 
-/** Keys that must be unique across the team. Stored as doc ids so Firestore rejects a second claim. */
-function uniqueKeys(s: { website: string; email: string; linkedin: string }) {
-  const keys: string[] = [];
-  const d = domainOf(s.website) || domainOf(s.email);
-  // free mail domains are shared by many companies, so they can't identify one
-  if (d && !/^(gmail|yahoo|hotmail|outlook|icloud)\./.test(d)) keys.push(`domain:${d}`);
-  const li = s.linkedin.toLowerCase().match(/linkedin\.com\/(company|school)\/([^/?#]+)/);
-  if (li) keys.push(`linkedin:${li[2]}`);
-  return keys.map((k) => k.replace(/\//g, "_"));
-}
-
 export type NewSponsor = Pick<
   Sponsor,
-  "name" | "partnerType" | "website" | "email" | "phone" | "facebook" | "linkedin" | "description"
+  "name" | "partnerType" | "website" | "email" | "phone" | "facebook" | "instagram" | "linkedin" | "description"
 >;
 
-/** New sponsors are approved with points right away, unless the member overrode a possible-duplicate warning. */
-export type DuplicateFlag = { matchId?: string | null; matchName?: string | null; reason: string; byAi: boolean };
-
+/**
+ * New sponsors count immediately (even when flagged as a possible different company after a contact match,
+ * in which case an admin can confirm or delete the duplicate).
+ */
 export async function createSponsor(
   input: NewSponsor,
   owner: { id: string; name: string },
-  possibleDuplicate = false,
   flag?: DuplicateFlag | null,
 ) {
-  const approved = !possibleDuplicate;
   const ref = doc(collection(db, "sponsors"));
-  const batch = writeBatch(db);
-  batch.set(ref, {
+  const pts = COLLECT_POINTS[GROUP_OF[input.partnerType]];
+  await setDoc(ref, {
     ...input,
     name: input.name.trim(),
+    website: input.website.trim(),
+    email: input.email.trim(),
+    phone: input.phone.trim(),
+    facebook: input.facebook.trim(),
+    instagram: input.instagram.trim(),
+    linkedin: input.linkedin.trim(),
+    description: input.description.trim(),
     ownerId: owner.id,
     ownerName: owner.name,
     status: "not_contacted",
     refusal: null,
-    approved,
+    approved: true,
     reviewed: false,
-    duplicateFlag: possibleDuplicate && flag ? flag : null,
-    points: approved ? POINTS[input.partnerType] : 0,
+    duplicateFlag: flag ?? null,
+    points: pts,
     statusHistory: [],
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
-  for (const k of uniqueKeys(input)) batch.set(doc(db, "sponsorKeys", k), { sponsorId: ref.id, ownerId: owner.id });
-  try {
-    await batch.commit();
-  } catch (e) {
-    const code = (e as { code?: string }).code;
-    if (code === "permission-denied") {
-      throw new Error("Someone on the team already logged a company with this website or LinkedIn page.");
-    }
-    throw e;
-  }
   return ref.id;
 }
 
@@ -130,7 +129,57 @@ export async function setStatus(id: string, status: SponsorStatus, by: string, r
   });
 }
 
-/** Admin only. Idempotent: approving twice never adds points twice. */
+export type SponsorPatch = {
+  name?: string;
+  partnerType?: PartnerType;
+  website?: string;
+  email?: string;
+  phone?: string;
+  facebook?: string;
+  instagram?: string;
+  linkedin?: string;
+  description?: string;
+  status?: SponsorStatus;
+  refusal?: Refusal | null;
+};
+
+/** Admin only: edit any sponsor's details, status, or refusal reason. */
+export async function adminUpdateSponsor(
+  id: string,
+  patch: SponsorPatch,
+  by = "admin",
+  prevStatus?: SponsorStatus,
+) {
+  const update: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (patch.name !== undefined) update.name = patch.name.trim();
+  if (patch.partnerType !== undefined) update.partnerType = patch.partnerType;
+  if (patch.website !== undefined) update.website = patch.website.trim();
+  if (patch.email !== undefined) update.email = patch.email.trim();
+  if (patch.phone !== undefined) update.phone = patch.phone.trim();
+  if (patch.facebook !== undefined) update.facebook = patch.facebook.trim();
+  if (patch.instagram !== undefined) update.instagram = patch.instagram.trim();
+  if (patch.linkedin !== undefined) update.linkedin = patch.linkedin.trim();
+  if (patch.description !== undefined) update.description = patch.description.trim();
+  if (patch.status !== undefined) {
+    update.status = patch.status;
+    update.refusal = patch.status === "refused" ? (patch.refusal ?? null) : null;
+    if (patch.status !== prevStatus) {
+      update.statusHistory = arrayUnion({ status: patch.status, by, at: Timestamp.now() });
+    }
+  } else if (patch.refusal !== undefined) {
+    update.refusal = patch.refusal;
+  }
+  await updateDoc(doc(db, "sponsors", id), update);
+}
+
+/** Admin only: permanently delete a sponsor (its computed points disappear automatically). */
+export async function adminDeleteSponsor(id: string) {
+  await deleteDoc(doc(db, "sponsors", id));
+}
+
+/** Admin only. Marks an entry as checked/confirmed (and approves if it wasn't). */
 export async function approveSponsor(id: string) {
   return runTransaction(db, async (tx) => {
     const ref = doc(db, "sponsors", id);
@@ -141,7 +190,7 @@ export async function approveSponsor(id: string) {
       tx.update(ref, { reviewed: true });
       return 0;
     }
-    const pts = POINTS[s.partnerType] ?? 0;
+    const pts = COLLECT_POINTS[GROUP_OF[s.partnerType]] ?? 0;
     tx.update(ref, { approved: true, reviewed: true, points: pts, approvedAt: serverTimestamp() });
     return pts;
   });

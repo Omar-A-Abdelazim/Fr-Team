@@ -1,108 +1,200 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, PartyPopper, X } from "lucide-react";
+import { AlertTriangle, Check, PartyPopper, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/shell";
+import { EditSponsor } from "@/components/member/add-sponsor";
+import { DeleteSponsorDialog } from "@/components/sponsors/delete-sponsor-dialog";
+import { DuplicateCompareDialog } from "@/components/sponsors/duplicate-compare-dialog";
 import { STATUS_META, TYPE_COLOR } from "@/lib/constants";
+import { formatMatchedFields } from "@/lib/duplicates";
+import { useAuth } from "@/lib/firebase/auth-context";
+import { adminDeleteSponsor, adminUpdateSponsor, approveSponsor } from "@/lib/firebase/data";
+import { formatScoreBreakdown, scoreOf, typeLabel } from "@/lib/scoring";
 import type { Sponsor } from "@/types";
-import { approveSponsor, rejectSponsor } from "@/lib/firebase/data";
 
 export function ApprovalQueue({ sponsors, limit = 5 }: { sponsors: Sponsor[]; limit?: number }) {
+  const { profile } = useAuth();
   const [handled, setHandled] = useState<string[]>([]);
-  // Everything new lands here once: auto-approved entries (points already given) and possible duplicates (no points yet).
+  const [comparing, setComparing] = useState<Sponsor | null>(null);
+  const [editing, setEditing] = useState<Sponsor | null>(null);
+  const [deleting, setDeleting] = useState<Sponsor | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Flagged possible-duplicates appear first, then unapproved, then newest unreviewed entries.
   const pending = sponsors
     .filter((s) => !s.reviewed && !handled.includes(s.id))
-    .sort((a, b) => Number(a.approved) - Number(b.approved));
+    .sort((a, b) => Number(!!b.duplicateFlag) - Number(!!a.duplicateFlag) || Number(a.approved) - Number(b.approved));
   const visible = pending.slice(0, limit);
 
-  const approve = async (s: Sponsor) => {
+  const confirmEntry = async (s: Sponsor) => {
     setHandled((h) => [...h, s.id]);
     try {
       const pts = await approveSponsor(s.id);
-      toast.success(pts ? `+${pts} points to ${s.ownerName}` : `${s.name} marked as checked`);
+      if (s.duplicateFlag) {
+        toast.success(pts ? `Confirmed different (+${pts} pts to ${s.ownerName})` : `${s.name} confirmed as a separate company`);
+      } else {
+        toast.success(pts ? `+${pts} points to ${s.ownerName}` : `${s.name} marked as checked`);
+      }
+      if (comparing?.id === s.id) setComparing(null);
     } catch {
       setHandled((h) => h.filter((id) => id !== s.id));
-      toast.error(`Couldn't approve ${s.name}. Try again.`);
+      toast.error(`Couldn't confirm ${s.name}. Try again.`);
     }
   };
-  const reject = async (s: Sponsor) => {
-    setHandled((h) => [...h, s.id]);
+
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    setBusy(true);
     try {
-      await rejectSponsor(s.id);
-      toast(`${s.name} no longer counts for points`);
+      await adminDeleteSponsor(deleting.id);
+      setHandled((h) => [...h, deleting.id]);
+      toast.success(
+        deleting.duplicateFlag
+          ? `Deleted duplicate ${deleting.name}. ${deleting.ownerName}'s points updated.`
+          : `Deleted ${deleting.name}.`,
+      );
+      if (comparing?.id === deleting.id) setComparing(null);
+      setDeleting(null);
     } catch {
-      setHandled((h) => h.filter((id) => id !== s.id));
-      toast.error(`Couldn't update ${s.name}. Try again.`);
+      toast.error(`Couldn't delete ${deleting.name}. Try again.`);
+    } finally {
+      setBusy(false);
     }
   };
+
+  const comparedMatch = comparing?.duplicateFlag?.matchId
+    ? (sponsors.find((x) => x.id === comparing.duplicateFlag!.matchId) ?? null)
+    : null;
 
   return (
     <section className="rounded-3xl border border-line bg-raised p-6 sm:p-8">
       <h2 className="font-display text-xl font-bold">New entries</h2>
       <p className="mt-1 text-sm text-muted">
-        New sponsors get points automatically. Possible duplicates wait for you. Checking these is optional.
+        Flagged possible duplicates appear at the top. Compare contact details, confirm different companies, or delete duplicates.
       </p>
 
       <ul className="mt-6 flex flex-col">
         <AnimatePresence initial={false} mode="popLayout">
-          {visible.map((s, i) => (
-            <motion.li
-              key={s.id}
-              layout
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0, transition: { delay: 0.1 + i * 0.06 } }}
-              exit={{ opacity: 0, x: 60, transition: { duration: 0.3 } }}
-              className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line py-3.5 first:border-t-0"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="truncate font-medium">{s.name}</span>
-                  <span
-                    className="rounded-full px-2 py-0.5 text-xs font-medium"
-                    style={{ color: TYPE_COLOR[s.partnerType], background: `color-mix(in srgb, ${TYPE_COLOR[s.partnerType]} 15%, transparent)` }}
-                  >
-                    {s.partnerType}
-                  </span>
-                </div>
-                <div className="mt-1 flex items-center gap-2 text-xs text-muted">
-                  <span>{s.ownerName}</span>
-                  <StatusBadge {...STATUS_META[s.status]} />
-                  {s.approved ? (
-                    <span className="font-semibold text-mint">Auto-approved +{s.points}</span>
-                  ) : (
-                    <span className="font-semibold text-amber">Possible duplicate, no points yet</span>
+          {visible.map((s, i) => {
+            const sc = scoreOf(s);
+            const flag = s.duplicateFlag;
+            const match = flag?.matchId ? sponsors.find((x) => x.id === flag.matchId) : undefined;
+            const matchName = match?.name ?? flag?.matchName ?? "another entry";
+            const sameText = flag?.matchedOn?.length ? `same ${formatMatchedFields(flag.matchedOn)}` : "";
+
+            return (
+              <motion.li
+                key={s.id}
+                layout
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0, transition: { delay: 0.1 + i * 0.06 } }}
+                exit={{ opacity: 0, x: 60, transition: { duration: 0.3 } }}
+                className="flex flex-wrap items-start gap-x-4 gap-y-3 border-t border-line py-4 first:border-t-0"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="truncate font-medium">{s.name}</span>
+                    <span
+                      className="rounded-full px-2 py-0.5 text-xs font-medium"
+                      style={{ color: TYPE_COLOR[s.partnerType], background: `color-mix(in srgb, ${TYPE_COLOR[s.partnerType]} 15%, transparent)` }}
+                    >
+                      {typeLabel(s.partnerType)}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
+                    <span>{s.ownerName}</span>
+                    <StatusBadge {...STATUS_META[s.status]} />
+                    {s.approved ? (
+                      <span title={formatScoreBreakdown(sc)} className="font-semibold text-mint">
+                        Auto-approved +{sc.total}
+                      </span>
+                    ) : (
+                      <span className="font-semibold text-amber">Pending review, 0 pts</span>
+                    )}
+                  </div>
+
+                  {flag && (
+                    <button
+                      type="button"
+                      onClick={() => setComparing(s)}
+                      className="mt-2.5 flex w-full items-start gap-2 rounded-xl border border-amber/40 bg-amber/10 px-3 py-2 text-left text-xs transition-colors hover:bg-amber/15"
+                    >
+                      <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber" aria-hidden />
+                      <span className="min-w-0 flex-1">
+                        <span className="font-semibold text-fg">
+                          {s.ownerName} says this is different from {matchName}
+                          {sameText ? ` (${sameText})` : ""}
+                        </span>
+                        <span className="mt-0.5 block text-muted">
+                          {match ? `Existing entry logged by ${match.ownerName}. ` : ""}Click to compare side by side.
+                        </span>
+                      </span>
+                    </button>
                   )}
                 </div>
-                {s.duplicateFlag && <DuplicateNote s={s} all={sponsors} />}
-              </div>
-              <div className="flex gap-2">
-                <motion.button
-                  type="button"
-                  whileHover={{ scale: 1.1 }}
-                  whileTap={{ scale: 0.9 }}
-                  onClick={() => approve(s)}
-                  aria-label={s.approved ? `Mark ${s.name} as checked` : `Approve ${s.name}`}
-                  title={s.approved ? "Looks good" : "Approve and give points"}
-                  className="flex size-9 items-center justify-center rounded-full bg-mint/20 text-mint transition-colors hover:bg-mint hover:text-[#071a33]"
-                >
-                  <Check className="size-4" />
-                </motion.button>
-                <motion.button
-                  type="button"
-                  whileHover={{ scale: 1.1 }}
-                  whileTap={{ scale: 0.9 }}
-                  onClick={() => reject(s)}
-                  aria-label={`Don't count ${s.name}`}
-                  title="Don't count for points"
-                  className="flex size-9 items-center justify-center rounded-full bg-coral/20 text-coral transition-colors hover:bg-coral hover:text-[#071a33]"
-                >
-                  <X className="size-4" />
-                </motion.button>
-              </div>
-            </motion.li>
-          ))}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {flag ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void confirmEntry(s)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-mint/20 px-3 text-xs font-semibold text-mint transition-colors hover:bg-mint hover:text-[#071a33]"
+                      >
+                        <Check className="size-3.5" aria-hidden />
+                        Confirm different
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleting(s)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-coral/20 px-3 text-xs font-semibold text-coral transition-colors hover:bg-coral hover:text-[#071a33]"
+                      >
+                        <Trash2 className="size-3.5" aria-hidden />
+                        It&apos;s a duplicate
+                      </button>
+                    </>
+                  ) : (
+                    <motion.button
+                      type="button"
+                      whileHover={{ scale: 1.08 }}
+                      whileTap={{ scale: 0.92 }}
+                      onClick={() => void confirmEntry(s)}
+                      aria-label={`Mark ${s.name} as checked`}
+                      title="Looks good"
+                      className="flex size-9 items-center justify-center rounded-full bg-mint/20 text-mint transition-colors hover:bg-mint hover:text-[#071a33]"
+                    >
+                      <Check className="size-4" />
+                    </motion.button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setEditing(s)}
+                    aria-label={`Edit ${s.name}`}
+                    title="Edit sponsor"
+                    className="flex size-9 items-center justify-center rounded-full border border-line text-muted transition-colors hover:bg-fg/5 hover:text-fg"
+                  >
+                    <Pencil className="size-3.5" aria-hidden />
+                  </button>
+
+                  {!flag && (
+                    <button
+                      type="button"
+                      onClick={() => setDeleting(s)}
+                      aria-label={`Delete ${s.name}`}
+                      title="Delete sponsor"
+                      className="flex size-9 items-center justify-center rounded-full bg-coral/20 text-coral transition-colors hover:bg-coral hover:text-[#071a33]"
+                    >
+                      <Trash2 className="size-3.5" aria-hidden />
+                    </button>
+                  )}
+                </div>
+              </motion.li>
+            );
+          })}
         </AnimatePresence>
       </ul>
 
@@ -111,23 +203,61 @@ export function ApprovalQueue({ sponsors, limit = 5 }: { sponsors: Sponsor[]; li
           <PartyPopper className="size-5 text-gold" /> Nothing new to check.
         </motion.div>
       )}
-    </section>
-  );
-}
 
-function DuplicateNote({ s, all }: { s: Sponsor; all: Sponsor[] }) {
-  const f = s.duplicateFlag!;
-  const match = f.matchId ? all.find((x) => x.id === f.matchId) : undefined;
-  const name = match?.name ?? f.matchName;
-  return (
-    <div className="mt-2 rounded-xl border border-amber/40 bg-amber/10 px-3 py-2 text-xs">
-      <p className="text-fg">{f.byAi ? `AI: ${f.reason}` : f.matchName ? `Similar to ${f.matchName}` : f.reason}</p>
-      {name && (
-        <p className="mt-0.5 text-muted">
-          Matches {name}
-          {match ? `, logged by ${match.ownerName}` : ""}
-        </p>
-      )}
-    </div>
+      <DuplicateCompareDialog
+        key={comparing?.id ?? "closed"}
+        open={!!comparing}
+        title="Possible duplicate review"
+        subtitle={
+          comparing?.duplicateFlag
+            ? `${comparing.ownerName} said these are different companies${
+                comparing.duplicateFlag.matchedOn?.length
+                  ? ` (matched on ${formatMatchedFields(comparing.duplicateFlag.matchedOn)})`
+                  : ""
+              }.`
+            : undefined
+        }
+        candidate={comparing}
+        matches={
+          comparing
+            ? [
+                {
+                  existing: comparedMatch,
+                  existingLabel: comparedMatch ? `Existing · ${comparedMatch.ownerName}` : "Existing entry",
+                  matchedOn: comparing.duplicateFlag?.matchedOn ?? [],
+                },
+              ]
+            : []
+        }
+        busy={busy}
+        onClose={() => setComparing(null)}
+        onConfirmDifferent={() => comparing && void confirmEntry(comparing)}
+        onMarkDuplicate={() => comparing && setDeleting(comparing)}
+      />
+
+      <EditSponsor
+        key={editing?.id ?? "closed"}
+        sponsor={editing}
+        onClose={() => setEditing(null)}
+        onSave={async (patch) => {
+          if (!editing) return false;
+          try {
+            await adminUpdateSponsor(editing.id, patch, profile?.id ?? "admin", editing.status);
+            toast.success(`${patch.name?.trim() || editing.name} updated`);
+            return true;
+          } catch {
+            toast.error("Couldn't update this sponsor. Try again.");
+            return false;
+          }
+        }}
+      />
+
+      <DeleteSponsorDialog
+        sponsor={deleting}
+        busy={busy}
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => void confirmDelete()}
+      />
+    </section>
   );
 }

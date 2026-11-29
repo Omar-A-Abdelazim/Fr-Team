@@ -12,12 +12,20 @@ import type { SheetRow } from "@/components/tables/emails-table";
 import { StatusPill, StatusSelect, TypeAvatar } from "@/components/tables/status-select";
 import { REFUSAL_LABELS, TYPE_COLOR } from "@/lib/constants";
 import type { EmailReply } from "@/lib/firebase/data";
+import { formatScoreBreakdown, scoreOf, typeLabel } from "@/lib/scoring";
 import type { Refusal } from "@/types";
 import { cn } from "@/lib/utils";
 
 type IconType = React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
 const Facebook: IconType = (p) => (
   <svg viewBox="0 0 24 24" fill="currentColor" {...p}><path d="M13.5 21v-7.5h2.6l.4-3h-3V8.6c0-.9.3-1.5 1.5-1.5h1.6V4.4c-.3 0-1.2-.1-2.3-.1-2.3 0-3.8 1.4-3.8 3.9v2.3H8v3h2.5V21h3z" /></svg>
+);
+const Instagram: IconType = (p) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...p}>
+    <rect x="3" y="3" width="18" height="18" rx="5" />
+    <circle cx="12" cy="12" r="4" />
+    <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+  </svg>
 );
 const Linkedin: IconType = (p) => (
   <svg viewBox="0 0 24 24" fill="currentColor" {...p}><path d="M5.2 8.9h3V19h-3V8.9zM6.7 4a1.7 1.7 0 110 3.500A1.7 1.700 0 016.700 4zM10.200 8.900h2.900v1.400c.4-.8 1.400-1.600 2.900-1.600 3.100 0 3.700 2 3.700 4.700V19h-3v-5.100c0-1.200 0-2.700-1.700-2.700s-1.900 1.300-1.900 2.600V19h-3V8.900z" /></svg>
@@ -26,8 +34,14 @@ const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:n
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky";
 const EASE = [0.16, 1, 0.3, 1] as const;
 
-function href(url: string) {
-  return /^https?:\/\//i.test(url) ? url : `https://${url}`;
+function href(url: string, ig = false) {
+  const u = url.trim();
+  if (/^https?:\/\//i.test(u)) return u;
+  if (ig) {
+    if (u.startsWith("@")) return `https://instagram.com/${u.slice(1)}`;
+    if (!u.includes(".") && !u.includes("/")) return `https://instagram.com/${u}`;
+  }
+  return `https://${u}`;
 }
 const bare = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
 
@@ -146,6 +160,7 @@ export function EmailPanel({
   const refusal = row?.reply === "refused" ? (sponsor?.refusal ?? null) : null;
   const take = readOnly ? `${sponsor?.ownerName || "Member"}'s take` : "Your take";
   const type = sponsor?.partnerType;
+  const sc = sponsor ? scoreOf(sponsor) : null;
 
   return (
     <>
@@ -173,7 +188,7 @@ export function EmailPanel({
                   <div className="mt-2.5 flex flex-wrap items-center gap-2">
                     <span className="inline-flex h-8 items-center gap-2 rounded-full border border-line px-3 text-xs font-semibold">
                       <span aria-hidden className="size-2 rounded-full" style={{ background: type ? TYPE_COLOR[type] : "var(--fg-muted)" }} />
-                      {type ?? "Email only"}
+                      {type ? typeLabel(type) : "Email only"}
                     </span>
                     {readOnly ? (
                       <StatusPill reply={row.reply} />
@@ -185,8 +200,10 @@ export function EmailPanel({
                         onChange={(n) => (n === "refused" ? (row.reply !== "refused" ? setDialogFor(row.key) : undefined) : onReply(row, n))}
                       />
                     )}
-                    {!!sponsor?.points && sponsor.points > 0 && (
-                      <span className="inline-flex h-8 items-center rounded-full bg-gold/20 px-3 text-xs font-bold">+{sponsor.points} pts</span>
+                    {sc && sc.total > 0 && (
+                      <span title={formatScoreBreakdown(sc)} className="inline-flex h-8 items-center rounded-full bg-gold/20 px-3 text-xs font-bold">
+                        +{sc.total} pts
+                      </span>
                     )}
                   </div>
                 </div>
@@ -202,6 +219,7 @@ export function EmailPanel({
                     <ContactRow icon={Phone} label="Phone" value={sponsor?.phone} link={sponsor?.phone ? `tel:${sponsor.phone.replace(/\s+/g, "")}` : undefined} copy />
                     <ContactRow icon={Globe} label="Website" value={sponsor?.website ? bare(sponsor.website) : undefined} link={sponsor?.website ? href(sponsor.website) : undefined} external />
                     <ContactRow icon={Facebook} label="Facebook" value={sponsor?.facebook ? bare(sponsor.facebook) : undefined} link={sponsor?.facebook ? href(sponsor.facebook) : undefined} external />
+                    <ContactRow icon={Instagram} label="Instagram" value={sponsor?.instagram ? bare(sponsor.instagram) : undefined} link={sponsor?.instagram ? href(sponsor.instagram, true) : undefined} external />
                     <ContactRow icon={Linkedin} label="LinkedIn" value={sponsor?.linkedin ? bare(sponsor.linkedin) : undefined} link={sponsor?.linkedin ? href(sponsor.linkedin) : undefined} external />
                   </dl>
                 </Section>

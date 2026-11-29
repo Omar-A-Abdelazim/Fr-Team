@@ -1,20 +1,25 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { Avatar } from "@/components/admin/avatar";
 import { StatusBadge } from "@/components/app/shell";
 import { toInput } from "@/components/insights/member-strip";
+import { EditSponsor } from "@/components/member/add-sponsor";
 import { CountUp } from "@/components/motion/count-up";
 import { SummaryPanel } from "@/components/pages/refusal-summary";
 import { EmailPanel } from "@/components/sent/email-panel";
 import { formatSent } from "@/components/sent/meta";
+import { DeleteSponsorDialog } from "@/components/sponsors/delete-sponsor-dialog";
 import { EmailsTable, buildRows } from "@/components/tables/emails-table";
 import { REFUSAL_LABELS, STATUS_META, TYPE_COLOR } from "@/lib/constants";
-import { useMembers, useMyEmails, useSponsors, linkEmails } from "@/lib/firebase/data";
+import { useAuth } from "@/lib/firebase/auth-context";
+import { adminDeleteSponsor, adminUpdateSponsor, useMembers, useMyEmails, useSponsors, linkEmails } from "@/lib/firebase/data";
+import { formatScoreBreakdown, scoreOf, sumScores, typeLabel } from "@/lib/scoring";
 import type { Sponsor, SponsorStatus } from "@/types";
 import { cn } from "@/lib/utils";
 
@@ -42,9 +47,9 @@ const inGroup = (s: Sponsor, g: Group) =>
 const TH = "border-b border-r border-line px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted last:border-r-0";
 const TD = "h-11 border-b border-r border-line px-3 align-middle last:border-r-0";
 
-function Tile({ label, value, color }: { label: string; value: number; color: string }) {
+function Tile({ label, value, color, title }: { label: string; value: number; color: string; title?: string }) {
   return (
-    <div className="rounded-2xl border border-line bg-raised px-3 py-3 sm:px-4">
+    <div title={title} className="rounded-2xl border border-line bg-raised px-3 py-3 sm:px-4">
       <dd className="font-display text-2xl font-extrabold leading-none sm:text-3xl" style={{ color }}>
         <CountUp to={value} duration={0.9} />
       </dd>
@@ -61,6 +66,7 @@ export function MemberProfile() {
   const { uid: raw } = useParams<{ uid: string }>();
   const uid = Array.isArray(raw) ? raw[0] : raw;
   const reduce = useReducedMotion();
+  const { profile } = useAuth();
   const members = useMembers();
   const { sponsors, loading } = useSponsors();
   const { emails: rawEmails } = useMyEmails(uid);
@@ -68,20 +74,24 @@ export function MemberProfile() {
   const [tab, setTab] = useState<Tab>("sponsors");
   const [group, setGroup] = useState<Group>("all");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Sponsor | null>(null);
+  const [deleting, setDeleting] = useState<Sponsor | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   const member = members.find((m) => m.id === uid);
   const mine = useMemo(() => sponsors.filter((s) => s.ownerId === uid), [sponsors, uid]);
   const refusals = useMemo(() => mine.filter((s) => s.status === "refused" && s.refusal), [mine]);
-  const stats = useMemo(
-    () => ({
+  const stats = useMemo(() => {
+    const score = sumScores(mine);
+    return {
       logged: mine.length,
       waiting: mine.filter((s) => WAITING.includes(s.status)).length,
       agreed: mine.filter((s) => AGREED.includes(s.status)).length,
       refused: mine.filter((s) => s.status === "refused").length,
-      points: mine.filter((s) => s.approved).reduce((n, s) => n + (s.points || 0), 0),
-    }),
-    [mine],
-  );
+      points: score.total,
+      score,
+    };
+  }, [mine]);
   const rows = mine.filter((s) => inGroup(s, group));
   const open = useMemo(() => (openId ? (buildRows(emails, sponsors, uid).find((r) => r.key === openId) ?? null) : null), [openId, emails, sponsors, uid]);
   const first = member?.name.split(" ")[0] || "This member";
@@ -133,7 +143,7 @@ export function MemberProfile() {
           <Tile label="Waiting" value={stats.waiting} color="var(--amber)" />
           <Tile label="Agreed" value={stats.agreed} color="var(--mint)" />
           <Tile label="Said no" value={stats.refused} color="var(--coral)" />
-          <Tile label="Points" value={stats.points} color="var(--gold)" />
+          <Tile label="Points" value={stats.points} color="var(--gold)" title={stats.points > 0 ? formatScoreBreakdown(stats.score) : undefined} />
           <Tile label="Emails sent" value={emails.length} color="var(--sky)" />
         </dl>
       </motion.header>
@@ -204,7 +214,7 @@ export function MemberProfile() {
                 <table className="w-full min-w-[1100px] border-separate border-spacing-0 text-sm">
                   <thead className="sticky top-0 z-10 bg-raised">
                     <tr>
-                      {["Company", "Type", "Status", "Refusal reason", "What they said", "Their take", "Points", "Updated"].map((h) => (
+                      {["Company", "Type", "Status", "Refusal reason", "What they said", "Their take", "Points", "Updated", "Actions"].map((h) => (
                         <th key={h} scope="col" className={TH}>
                           {h}
                         </th>
@@ -214,14 +224,15 @@ export function MemberProfile() {
                   <tbody>
                     {rows.map((s, i) => {
                       const m = STATUS_META[s.status];
+                      const sc = scoreOf(s);
                       return (
                         <tr key={s.id} className={cn("transition-colors duration-150 hover:bg-sky/10", i % 2 === 1 && "bg-fg/[0.03]")}>
                           <th scope="row" className={cn(TD, "max-w-48 text-left font-semibold")}>
                             <span className="block truncate" dir="auto" title={s.name}>{s.name}</span>
                           </th>
-                          <td className={TD}>
+                          <td className={cn(TD, "whitespace-nowrap")}>
                             <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold text-[#071a33]" style={{ background: TYPE_COLOR[s.partnerType] }}>
-                              {s.partnerType}
+                              {typeLabel(s.partnerType)}
                             </span>
                           </td>
                           <td className={TD}>
@@ -234,16 +245,40 @@ export function MemberProfile() {
                           <td className={cn(TD, "max-w-56 text-muted")}>
                             <span className="block truncate" dir="auto" title={s.refusal?.memberSelfAssessment}>{s.refusal?.memberSelfAssessment || "—"}</span>
                           </td>
-                          <td className={cn(TD, "tabular-nums")}>{s.approved ? s.points : <span className="text-muted">0</span>}</td>
+                          <td className={cn(TD, "whitespace-nowrap tabular-nums")} title={formatScoreBreakdown(sc)}>
+                            {sc.total > 0 ? <span className="font-semibold text-gold">{sc.total}</span> : <span className="text-muted">0</span>}
+                          </td>
                           <td className={cn(TD, "whitespace-nowrap text-muted")}>
                             <time dateTime={s.updatedAt}>{updated(s.updatedAt)}</time>
+                          </td>
+                          <td className={cn(TD, "whitespace-nowrap")}>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setEditing(s)}
+                                aria-label={`Edit ${s.name}`}
+                                title="Edit sponsor"
+                                className="grid size-8 place-items-center rounded-full text-muted transition-colors hover:bg-fg/10 hover:text-fg"
+                              >
+                                <Pencil className="size-3.5" aria-hidden />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleting(s)}
+                                aria-label={`Delete ${s.name}`}
+                                title="Delete sponsor"
+                                className="grid size-8 place-items-center rounded-full text-muted transition-colors hover:bg-coral/15 hover:text-coral"
+                              >
+                                <Trash2 className="size-3.5" aria-hidden />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
                     })}
                     {rows.length === 0 && (
                       <tr>
-                        <td colSpan={8} className="px-4 py-10 text-center text-muted">
+                        <td colSpan={9} className="px-4 py-10 text-center text-muted">
                           {mine.length === 0 ? `${first} hasn't logged any sponsors yet.` : "No sponsors in this group."}
                         </td>
                       </tr>
@@ -300,6 +335,42 @@ export function MemberProfile() {
         onClose={() => setOpenId(null)}
         onReply={() => {}}
         onRefuse={() => {}}
+      />
+
+      <EditSponsor
+        key={editing?.id ?? "closed"}
+        sponsor={editing}
+        onClose={() => setEditing(null)}
+        onSave={async (patch) => {
+          if (!editing) return false;
+          try {
+            await adminUpdateSponsor(editing.id, patch, profile?.id ?? "admin", editing.status);
+            toast.success(`${patch.name?.trim() || editing.name} updated`);
+            return true;
+          } catch {
+            toast.error("Couldn't update this sponsor. Try again.");
+            return false;
+          }
+        }}
+      />
+
+      <DeleteSponsorDialog
+        sponsor={deleting}
+        busy={deleteBusy}
+        onCancel={() => setDeleting(null)}
+        onConfirm={async () => {
+          if (!deleting) return;
+          setDeleteBusy(true);
+          try {
+            await adminDeleteSponsor(deleting.id);
+            toast.success(`Deleted ${deleting.name}`);
+            setDeleting(null);
+          } catch {
+            toast.error("Couldn't delete this sponsor. Try again.");
+          } finally {
+            setDeleteBusy(false);
+          }
+        }}
       />
     </div>
   );

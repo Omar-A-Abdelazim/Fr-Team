@@ -1,7 +1,9 @@
 "use client";
 
 import { motion } from "framer-motion";
+import Link from "next/link";
 import { STATUS_META, STATUSES } from "@/lib/constants";
+import { formatScoreBreakdown } from "@/lib/scoring";
 import type { SponsorStatus } from "@/types";
 import { Avatar } from "./avatar";
 import type { TeamRow } from "./stats";
@@ -62,13 +64,17 @@ export function TeamTable({ team }: { team: TeamRow[] }) {
                 className="border-t border-line transition-colors hover:bg-bg/50"
               >
                 <td className="py-3.5">
-                  <div className="flex items-center gap-3">
+                  <Link href={`/admin/members/${row.member.id}`} className="flex items-center gap-3 hover:text-sky">
                     <Avatar member={row.member} />
                     <span className="font-medium">{row.member.name}</span>
-                  </div>
+                  </Link>
                 </td>
                 {cols.map((c) => (
-                  <td key={c.key} className={`py-3.5 text-right tabular-nums ${c.key === "points" ? "font-display text-base font-bold text-gold" : c.key === "won" ? "text-mint" : ""}`}>
+                  <td
+                    key={c.key}
+                    title={c.key === "points" ? formatScoreBreakdown(row.score) : undefined}
+                    className={`py-3.5 text-right tabular-nums ${c.key === "points" ? "font-display text-base font-bold text-gold" : c.key === "won" ? "text-mint" : ""}`}
+                  >
                     {row[c.key]}
                   </td>
                 ))}
@@ -92,8 +98,12 @@ export function TeamTable({ team }: { team: TeamRow[] }) {
           >
             <div className="flex items-center gap-3">
               <Avatar member={row.member} />
-              <span className="flex-1 font-medium">{row.member.name}</span>
-              <span className="font-display text-xl font-bold text-gold">{row.points}</span>
+              <Link href={`/admin/members/${row.member.id}`} className="flex-1 font-medium hover:text-sky">
+                {row.member.name}
+              </Link>
+              <span title={formatScoreBreakdown(row.score)} className="font-display text-xl font-bold text-gold">
+                {row.points}
+              </span>
             </div>
             <div className="mt-3"><StatusBar row={row} delay={0.2 + i * 0.06} /></div>
             <dl className="mt-3 grid grid-cols-5 gap-2 text-center text-xs">

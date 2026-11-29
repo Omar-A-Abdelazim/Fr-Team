@@ -6,8 +6,9 @@ import { useMemo, useState } from "react";
 import { MemberStrip, toInput, type MemberRow } from "@/components/insights/member-strip";
 import { TYPE_COLOR } from "@/lib/constants";
 import { useMembers, useSponsors } from "@/lib/firebase/data";
+import { GROUP_LABEL, GROUP_OF, type PointGroup } from "@/lib/scoring";
 import { SummaryPanel } from "./refusal-summary";
-import type { PartnerType, SponsorStatus } from "@/types";
+import type { SponsorStatus } from "@/types";
 
 const WAITING: SponsorStatus[] = ["not_contacted", "contacted", "no_reply", "replied", "follow_up"];
 const AGREED: SponsorStatus[] = ["accepted", "closed"];
@@ -49,9 +50,12 @@ export function InsightsPage() {
   const refused = useMemo(() => sponsors.filter((s) => s.status === "refused" && s.refusal), [sponsors]);
 
   const byType = useMemo(() => {
-    const m = new Map<PartnerType, number>();
-    refused.forEach((s) => m.set(s.partnerType, (m.get(s.partnerType) ?? 0) + 1));
-    return [...m].sort((a, b) => b[1] - a[1]).map(([t, c]) => ({ label: t, count: c, color: TYPE_COLOR[t] }));
+    const m = new Map<PointGroup, number>();
+    refused.forEach((s) => {
+      const g = GROUP_OF[s.partnerType] ?? "Courses";
+      m.set(g, (m.get(g) ?? 0) + 1);
+    });
+    return [...m].sort((a, b) => b[1] - a[1]).map(([g, c]) => ({ label: GROUP_LABEL[g], count: c, color: TYPE_COLOR[g] }));
   }, [refused]);
 
   const rows = useMemo<MemberRow[]>(() => {

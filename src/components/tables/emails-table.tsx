@@ -9,6 +9,7 @@ import { formatExact, formatRelative } from "@/components/sent/meta";
 import { StatusPill, StatusSelect, TypeAvatar } from "@/components/tables/status-select";
 import { REFUSAL_LABELS } from "@/lib/constants";
 import type { EmailLog, EmailReply } from "@/lib/firebase/data";
+import { typeLabel } from "@/lib/scoring";
 import { RefusalDialog } from "@/components/member/refusal-dialog";
 import type { Refusal, RefusalCategory, Sponsor, SponsorStatus } from "@/types";
 import { cn } from "@/lib/utils";
@@ -333,7 +334,7 @@ export function EmailsTable({
                         <TypeAvatar name={r.company} type={r.sponsor?.partnerType} />
                         <span className="min-w-0">
                           <span className="block truncate font-semibold" dir="auto" title={r.company}>{r.company}</span>
-                          <span className="block truncate text-xs text-muted">{r.sponsor?.partnerType ?? "Email only"}</span>
+                          <span className="block truncate text-xs text-muted">{r.sponsor ? typeLabel(r.sponsor.partnerType) : "Email only"}</span>
                         </span>
                       </span>
                     </th>
@@ -366,7 +367,7 @@ export function EmailsTable({
                   <TypeAvatar name={r.company} type={r.sponsor?.partnerType} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold" dir="auto">{r.company}</p>
-                    <p className="truncate text-xs text-muted">{r.sponsor?.partnerType ?? "Email only"}{r.to ? ` · ${r.to}` : ""}</p>
+                    <p className="truncate text-xs text-muted">{r.sponsor ? typeLabel(r.sponsor.partnerType) : "Email only"}{r.to ? ` · ${r.to}` : ""}</p>
                   </div>
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">

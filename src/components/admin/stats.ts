@@ -1,3 +1,4 @@
+import { isRanked, sumScores, type ScoreParts } from "@/lib/scoring";
 import type { Member, RefusalCategory, Sponsor, SponsorStatus } from "@/types";
 
 export type Range = "week" | "month" | "all";
@@ -27,12 +28,14 @@ export function countBy(sponsors: Sponsor[], statuses: SponsorStatus[]) {
 export function computeKpis(sponsors: Sponsor[]) {
   const contacted = sponsors.filter((s) => s.status !== "not_contacted");
   const responded = contacted.filter((s) => RESPONDED.includes(s.status));
+  const score = sumScores(sponsors);
   return {
     logged: sponsors.length,
     contacted: contacted.length,
     responseRate: contacted.length ? Math.round((responded.length / contacted.length) * 100) : 0,
     won: countBy(sponsors, ["accepted", "closed"]),
-    points: sponsors.reduce((sum, s) => sum + s.points, 0),
+    points: score.total,
+    score,
   };
 }
 
@@ -61,15 +64,18 @@ export type TeamRow = {
   refused: number;
   won: number;
   points: number;
+  score: ScoreParts;
   byStatus: Partial<Record<SponsorStatus, number>>;
 };
 
 export function computeTeam(members: Member[], sponsors: Sponsor[]): TeamRow[] {
   return members
+    .filter(isRanked)
     .map((member) => {
       const mine = sponsors.filter((s) => s.ownerId === member.id);
       const byStatus: Partial<Record<SponsorStatus, number>> = {};
       for (const s of mine) byStatus[s.status] = (byStatus[s.status] ?? 0) + 1;
+      const score = sumScores(mine);
       return {
         member,
         entries: mine.length,
@@ -77,11 +83,12 @@ export function computeTeam(members: Member[], sponsors: Sponsor[]): TeamRow[] {
         noReply: countBy(mine, ["no_reply"]),
         refused: countBy(mine, ["refused"]),
         won: countBy(mine, ["accepted", "closed"]),
-        points: mine.reduce((sum, s) => sum + s.points, 0),
+        points: score.total,
+        score,
         byStatus,
       };
     })
-    .sort((a, b) => b.points - a.points || b.won - a.won);
+    .sort((a, b) => b.points - a.points || b.won - a.won || a.member.name.localeCompare(b.member.name));
 }
 
 export function computeRefusals(sponsors: Sponsor[]) {
