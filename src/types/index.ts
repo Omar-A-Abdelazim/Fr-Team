@@ -49,6 +49,8 @@ export type Sponsor = {
   email: string;
   website: string;
   description: string;
+  /** What the company is struggling with or missing; the AI builds the email's hook from it. */
+  painPoint?: string;
   status: SponsorStatus;
   refusal: Refusal | null;
   approved: boolean;

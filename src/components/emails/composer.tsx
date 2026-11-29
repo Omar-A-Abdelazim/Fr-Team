@@ -12,6 +12,8 @@ import {
   FileText,
   Mail,
   Paperclip,
+  Pencil,
+  Undo2,
   UploadCloud,
   X,
   Loader2,
@@ -24,11 +26,11 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { upload, uploadPresigned } from "@vercel/blob/client";
 import { toast } from "sonner";
 import { auth } from "@/lib/firebase/client";
-import { setStatus, useSponsors } from "@/lib/firebase/data";
+import { setPainPoint, setStatus, useSponsors } from "@/lib/firebase/data";
 import { useAuth } from "@/lib/firebase/auth-context";
 import { SentCelebration } from "@/components/fx/sent-celebration";
 import { ModeToggle, ScheduleForm, ScheduledDone, scheduleEmails, type SendMode } from "@/components/scheduled/schedule-panel";
@@ -40,7 +42,19 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const FIELD =
   "w-full rounded-xl border border-line bg-bg px-3.5 outline-none transition-colors duration-150 focus:border-sky";
 
-type Target = { id: string; company: string; email: string; contactName: string; context: string; sponsorId: string };
+type Target = {
+  id: string;
+  company: string;
+  email: string;
+  contactName: string;
+  context: string;
+  sponsorId: string;
+  /** Editable here; origPain is what the sponsor has saved. */
+  painPoint: string;
+  origPain: string;
+  savePain: boolean;
+};
+type Mode = "ai" | "manual";
 type Source = { title: string; url: string };
 type Status = "waiting" | "researching" | "ready" | "failed";
 type Draft = {
@@ -51,6 +65,8 @@ type Draft = {
   sources: Source[];
   approved: boolean;
   error: string;
+  /** Subject + body as first filled from the member's template (to tell later edits apart). */
+  tpl?: string;
 };
 
 const ACCEPT = ".pdf,.ppt,.pptx,.doc,.docx,.png,.jpg,.jpeg";
@@ -149,6 +165,36 @@ function AttachmentChip({ a, onRemove }: { a: Attachment; onRemove?: () => void 
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
+const VARS = ["{company}", "{contact}", "{pain}", "{sender}"] as const;
+const SUBJECT_WARN = 70;
+
+const wordCount = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
+
+/** Fills {company} {contact} {pain} {sender}; with no pain point the sentence holding {pain} is dropped. */
+function fillTemplate(text: string, v: { company: string; contact: string; pain: string; sender: string }) {
+  let out = text;
+  if (!v.pain.trim()) out = out.replace(/[^.!?\n]*\{pain\}[^.!?\n]*[.!?]?[ \t]*/gi, "");
+  return out
+    .replace(/\{company\}/gi, v.company)
+    .replace(/\{contact\}/gi, v.contact)
+    .replace(/\{sender\}/gi, v.sender)
+    .replace(/\{pain\}/gi, v.pain.trim())
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function AutoTextarea({ value, minRows = 8, className, ...rest }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { value: string; minRows?: number }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return <textarea ref={ref} rows={minRows} value={value} className={cn(className, "resize-none overflow-hidden")} {...rest} />;
+}
+
 const blankDraft = (status: Status = "waiting"): Draft => ({
   status,
   subject: "",
@@ -234,6 +280,9 @@ export function EmailComposer() {
   const [refs, setRefs] = useState<string[]>([""]);
   const [targets, setTargets] = useState<Target[]>([]);
   const [attempted, setAttempted] = useState(false);
+  const [mode, setMode] = useState<Mode>("ai");
+  const [mSubject, setMSubject] = useState("");
+  const [mBody, setMBody] = useState("");
 
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [aiOff, setAiOff] = useState(false);
@@ -243,12 +292,15 @@ export function EmailComposer() {
   // ---- validation -------------------------------------------------------
   const filledRefs = refs.map((r) => r.trim()).filter(Boolean);
   const validTargets = targets.filter((t) => t.sponsorId && t.company.trim() && EMAIL_RE.test(t.email.trim()));
+  const manual = mode === "manual";
   const errors = {
-    purpose: purpose.trim().length < 15 ? "Write at least 15 characters so the drafts have something to work from." : "",
-    refs: filledRefs.length < 1 ? "Paste at least one email that worked before." : "",
+    purpose: !manual && purpose.trim().length < 15 ? "Write at least 15 characters so the drafts have something to work from." : "",
+    refs: !manual && filledRefs.length < 1 ? "Paste at least one email that worked before." : "",
+    subject: manual && !mSubject.trim() ? "Write a subject." : "",
+    body: manual && !mBody.trim() ? "Write the email." : "",
     targets: validTargets.length < 1 ? "Add at least one company with a valid email." : "",
   };
-  const setupOk = !errors.purpose && !errors.refs && !errors.targets;
+  const setupOk = !errors.purpose && !errors.refs && !errors.subject && !errors.body && !errors.targets;
 
   const [session, setSession] = useState(0);
 
@@ -334,7 +386,7 @@ export function EmailComposer() {
     const ids = new Set(toParam.split(",").map((x) => x.trim()).filter(Boolean));
     const rows = sponsors
       .filter((s) => ids.has(s.id) && s.ownerId === profile.id && !!s.email)
-      .map<Target>((s) => ({ id: uid(), company: s.name, email: s.email, contactName: "", context: s.description, sponsorId: s.id }));
+      .map<Target>((s) => ({ id: uid(), company: s.name, email: s.email, contactName: "", context: s.description, sponsorId: s.id, painPoint: s.painPoint ?? "", origPain: s.painPoint ?? "", savePain: true }));
     if (rows.length === 0) return;
     // Sponsors load asynchronously, so this one-time preselect has to run after they arrive.
     /* eslint-disable react-hooks/set-state-in-effect */
@@ -348,6 +400,9 @@ export function EmailComposer() {
     setStep(0);
     setDir(1);
     setPurpose("");
+    setMode("ai");
+    setMSubject("");
+    setMBody("");
     setRefs([""]);
     setTargets([]);
     setAttempted(false);
@@ -371,8 +426,34 @@ export function EmailComposer() {
     if (!setupOk || uploading) return;
     const clean = validTargets.map((t) => ({ ...t, company: t.company.trim(), email: t.email.trim() }));
     setTargets(clean);
-    setDrafts((prev) => Object.fromEntries(clean.map((t) => [t.id, prev[t.id] ?? blankDraft()])));
+    if (manual) {
+      const sender = profile?.name?.trim() || "";
+      setDrafts((prev) =>
+        Object.fromEntries(
+          clean.map((t) => {
+            const vars = { company: t.company, contact: t.contactName.trim() || "there", pain: t.painPoint, sender };
+            const subject = fillTemplate(mSubject, vars);
+            const body = fillTemplate(mBody, vars);
+            const old = prev[t.id];
+            // keep a draft the member already edited by hand
+            if (old?.body && old.tpl !== undefined && old.tpl !== `${old.subject}\n${old.body}`) return [t.id, old];
+            return [t.id, { ...blankDraft("ready"), subject, body, tpl: `${subject}\n${body}` }];
+          }),
+        ),
+      );
+    } else {
+      setDrafts((prev) => Object.fromEntries(clean.map((t) => [t.id, prev[t.id] ?? blankDraft()])));
+    }
+    void savePains(clean);
     go(1);
+  }
+
+  /** Saves pain points the member changed and chose to keep; failures are ignored. */
+  async function savePains(list: Target[]) {
+    const changed = list.filter((t) => t.savePain && t.painPoint.trim() !== t.origPain.trim());
+    if (changed.length === 0) return;
+    await Promise.all(changed.map((t) => setPainPoint(t.sponsorId, t.painPoint).catch(() => {})));
+    setTargets((prev) => prev.map((t) => (changed.some((c) => c.id === t.id) ? { ...t, origPain: t.painPoint } : t)));
   }
 
   // ---- drafting ---------------------------------------------------------
@@ -394,7 +475,7 @@ export function EmailComposer() {
         body: JSON.stringify({
           purpose: purpose.trim(),
           references: filledRefs,
-          target: { company: t.company, email: t.email, contactName: t.contactName, context: t.context, sponsorId: t.sponsorId },
+          target: { company: t.company, email: t.email, contactName: t.contactName, context: t.context, sponsorId: t.sponsorId, painPoint: t.painPoint.trim() },
           hasAttachment: readyAtt.length > 0,
         }),
       });
@@ -434,6 +515,7 @@ export function EmailComposer() {
     setRunning(true);
     setStarted(true);
     setAiOff(false);
+    void savePains(targets);
     const aborted = { current: false };
     const todo = targets.filter((t) => drafts[t.id]?.status !== "ready" || !drafts[t.id]?.body);
     await runPool(todo, 3, (t) => draftOne(t, aborted));
@@ -491,6 +573,12 @@ export function EmailComposer() {
         >
           {step === 0 && (
             <SetupStep
+              mode={mode}
+              setMode={setMode}
+              mSubject={mSubject}
+              setMSubject={setMSubject}
+              mBody={mBody}
+              setMBody={setMBody}
               purpose={purpose}
               setPurpose={setPurpose}
               refs={refs}
@@ -517,6 +605,7 @@ export function EmailComposer() {
               aiOff={aiOff}
               running={running}
               started={started}
+              manual={manual}
               readyCount={readyCount}
               approvedCount={approved.length}
               onWrite={writeAll}
@@ -537,6 +626,12 @@ export function EmailComposer() {
 // ---------------------------------------------------------------------------
 
 function SetupStep({
+  mode,
+  setMode,
+  mSubject,
+  setMSubject,
+  mBody,
+  setMBody,
   purpose,
   setPurpose,
   refs,
@@ -554,6 +649,12 @@ function SetupStep({
   onRemoveAttachment,
   uploading,
 }: {
+  mode: Mode;
+  setMode: (m: Mode) => void;
+  mSubject: string;
+  setMSubject: (v: string) => void;
+  mBody: string;
+  setMBody: (v: string) => void;
   purpose: string;
   setPurpose: (v: string) => void;
   refs: string[];
@@ -562,7 +663,7 @@ function SetupStep({
   setTargets: React.Dispatch<React.SetStateAction<Target[]>>;
   sponsors: ReturnType<typeof useSponsors>["sponsors"];
   attempted: boolean;
-  errors: { purpose: string; refs: string; targets: string };
+  errors: { purpose: string; refs: string; subject: string; body: string; targets: string };
   onContinue: () => void;
   attachments: Attachment[];
   blob: { enabled: boolean; maxBytes: number } | null;
@@ -571,10 +672,33 @@ function SetupStep({
   onRemoveAttachment: (id: string) => void;
   uploading: boolean;
 }) {
+  const manual = mode === "manual";
   return (
     <div className="space-y-6">
+      <div
+        role="radiogroup"
+        aria-label="Writing mode"
+        className="grid grid-cols-2 gap-1 rounded-2xl border border-line bg-raised p-1"
+      >
+        {([["ai", "Write with AI", Sparkles], ["manual", "Write it myself", Pencil]] as const).map(([k, label, Icon]) => (
+          <button
+            key={k}
+            type="button"
+            role="radio"
+            aria-checked={mode === k}
+            onClick={() => setMode(k)}
+            className={cn(
+              "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky",
+              mode === k ? "bg-gold text-[#071a33]" : "text-muted hover:text-fg",
+            )}
+          >
+            <Icon className="size-4 shrink-0" aria-hidden /> {label}
+          </button>
+        ))}
+      </div>
+
       <section className="space-y-4 rounded-2xl border border-line bg-raised p-5 sm:p-6">
-        <Field label="What's this email for?" error={attempted ? errors.purpose : ""} hint="Example: invite them to sponsor our robotics workshop in March.">
+        <Field label={manual ? "What's this email for? (optional)" : "What's this email for?"} error={attempted ? errors.purpose : ""} hint="Example: invite them to sponsor our robotics workshop in March.">
           <textarea
             rows={3}
             dir="auto"
@@ -585,6 +709,16 @@ function SetupStep({
         </Field>
       </section>
 
+      {manual ? (
+        <ManualEditor
+          subject={mSubject}
+          body={mBody}
+          onSubject={setMSubject}
+          onBody={setMBody}
+          subjectError={attempted ? errors.subject : ""}
+          bodyError={attempted ? errors.body : ""}
+        />
+      ) : (
       <section className="space-y-4 rounded-2xl border border-line bg-raised p-5 sm:p-6">
         <div>
           <h2 className="font-display text-lg font-bold">Emails that worked before</h2>
@@ -643,6 +777,7 @@ function SetupStep({
           </button>
         )}
       </section>
+      )}
 
       <AttachmentsSection
         attachments={attachments}
@@ -665,6 +800,81 @@ function SetupStep({
         </button>
       </div>
     </div>
+  );
+}
+
+function ManualEditor({
+  subject,
+  body,
+  onSubject,
+  onBody,
+  subjectError,
+  bodyError,
+}: {
+  subject: string;
+  body: string;
+  onSubject: (v: string) => void;
+  onBody: (v: string) => void;
+  subjectError: string;
+  bodyError: string;
+}) {
+  const subjectRef = useRef<HTMLInputElement>(null);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const last = useRef<"subject" | "body">("body");
+
+  function insert(v: string) {
+    const isSubject = last.current === "subject";
+    const el = isSubject ? subjectRef.current : bodyRef.current;
+    if (!el) return;
+    const at = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? at;
+    (isSubject ? onSubject : onBody)(el.value.slice(0, at) + v + el.value.slice(end));
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(at + v.length, at + v.length);
+    });
+  }
+
+  return (
+    <section className="space-y-4 rounded-2xl border border-line bg-raised p-5 sm:p-6">
+      <div>
+        <h2 className="font-display text-lg font-bold">Your email</h2>
+        <p className="text-sm text-muted">Variables are filled in for each company.</p>
+      </div>
+      <div role="group" aria-label="Insert a variable" className="flex flex-wrap gap-2">
+        {VARS.map((v) => (
+          <button
+            key={v}
+            type="button"
+            onClick={() => insert(v)}
+            className="inline-flex h-10 items-center rounded-full border border-line bg-bg px-3.5 font-mono text-xs font-semibold text-sky transition-colors duration-150 hover:border-sky focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky"
+          >
+            {v}
+          </button>
+        ))}
+      </div>
+      <Field label="Subject" error={subjectError}>
+        <input
+          ref={subjectRef}
+          dir="auto"
+          value={subject}
+          onFocus={() => (last.current = "subject")}
+          onChange={(e) => onSubject(e.target.value)}
+          className={cn(FIELD, "h-12 text-base")}
+        />
+      </Field>
+      <Field label="Email body" error={bodyError}>
+        <textarea
+          ref={bodyRef}
+          dir="auto"
+          rows={12}
+          value={body}
+          onFocus={() => (last.current = "body")}
+          onChange={(e) => onBody(e.target.value)}
+          className={cn(FIELD, "py-3 text-base leading-relaxed")}
+        />
+      </Field>
+    </section>
   );
 }
 
@@ -814,6 +1024,9 @@ function RecipientsSection({
         contactName: "",
         context: s.description,
         sponsorId: s.id,
+        painPoint: s.painPoint ?? "",
+        origPain: s.painPoint ?? "",
+        savePain: true,
       }));
     setTargets((prev) => [...prev, ...rows]);
     setPicked([]);
@@ -907,20 +1120,48 @@ function RecipientsSection({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, height: 0 }}
                   transition={{ duration: 0.2, ease: EASE }}
-                  className="flex items-center gap-3 rounded-xl border border-line bg-bg px-4 py-2.5"
+                  className="rounded-xl border border-line bg-bg px-4 py-2.5"
                 >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{t.company}</p>
-                    <p className="truncate text-xs text-muted">{t.email}</p>
+                  <div className="flex items-center gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold">{t.company}</p>
+                      <p className="truncate text-xs text-muted">{t.email}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setTargets((p) => p.filter((x) => x.id !== t.id))}
+                      className="inline-flex h-10 items-center gap-1.5 rounded-lg px-2 text-sm text-muted hover:text-coral"
+                    >
+                      <Trash2 className="size-4" />
+                      <span className="sr-only">Remove {t.company}</span>
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setTargets((p) => p.filter((x) => x.id !== t.id))}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-lg px-2 text-sm text-muted hover:text-coral"
-                  >
-                    <Trash2 className="size-4" />
-                    <span className="sr-only">Remove {t.company}</span>
-                  </button>
+                  <div className="mt-2">
+                    <label className="block">
+                      <span className="mb-1 block text-xs font-medium text-muted">Pain point</span>
+                      <textarea
+                        dir="auto"
+                        rows={2}
+                        value={t.painPoint}
+                        onChange={(e) => setTargets((p) => p.map((x) => (x.id === t.id ? { ...x, painPoint: e.target.value } : x)))}
+                        className={cn(FIELD, "bg-raised py-2 text-sm")}
+                      />
+                    </label>
+                    {!t.painPoint.trim() && (
+                      <p className="mt-1 text-xs text-amber">Add their pain point for a sharper hook</p>
+                    )}
+                    {t.painPoint.trim() !== t.origPain.trim() && (
+                      <label className="mt-1 inline-flex min-h-10 cursor-pointer items-center gap-2 text-xs font-medium">
+                        <input
+                          type="checkbox"
+                          checked={t.savePain}
+                          onChange={(e) => setTargets((p) => p.map((x) => (x.id === t.id ? { ...x, savePain: e.target.checked } : x)))}
+                          className="size-4 accent-[var(--sky)]"
+                        />
+                        Save to sponsor
+                      </label>
+                    )}
+                  </div>
                 </motion.li>
               ))}
             </AnimatePresence>
@@ -947,6 +1188,7 @@ function DraftsStep({
   aiOff,
   running,
   started,
+  manual,
   readyCount,
   approvedCount,
   onWrite,
@@ -960,6 +1202,7 @@ function DraftsStep({
   aiOff: boolean;
   running: boolean;
   started: boolean;
+  manual: boolean;
   readyCount: number;
   approvedCount: number;
   onWrite: () => void;
@@ -974,14 +1217,16 @@ function DraftsStep({
         <p className="text-sm text-muted">
           {started || readyCount ? `${readyCount} of ${targets.length} ready` : `${targets.length} ${targets.length === 1 ? "company" : "companies"} to write for`}
         </p>
-        <button
-          type="button"
-          onClick={onWrite}
-          disabled={running || !pending}
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-gold px-5 font-semibold text-[#071a33] transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <Sparkles className="size-4" /> {running ? "Writing drafts…" : "Write drafts"}
-        </button>
+        {!manual && (
+          <button
+            type="button"
+            onClick={onWrite}
+            disabled={running || !pending}
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-gold px-5 font-semibold text-[#071a33] transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Sparkles className="size-4" /> {running ? "Writing drafts…" : "Write drafts"}
+          </button>
+        )}
       </div>
 
       <AnimatePresence>
@@ -1016,6 +1261,7 @@ function DraftsStep({
               draft={drafts[t.id] ?? blankDraft()}
               onChange={(p) => patch(t.id, p)}
               onRewrite={() => onRewrite(t)}
+              manual={manual}
             />
           </motion.li>
         ))}
@@ -1068,14 +1314,18 @@ function ProgressText({ company }: { company: string }) {
 
 function ResearchRows({ summary }: { summary: string }) {
   const lines = summary.split("\n").map((l) => l.trim()).filter(Boolean);
+  const key = (l: string) => /^(their pain|our hook)\s*:/i.test(l);
+  const ordered = [...lines.filter(key), ...lines.filter((l) => !key(l))];
   return (
     <dl className="space-y-2">
-      {lines.map((line, i) => {
+      {ordered.map((line, i) => {
         const m = line.match(/^([^:]{2,40}):\s*(.+)$/);
+        const hot = key(line);
+        const wrap = hot ? "rounded-r-lg border-l-[3px] border-gold bg-gold/10 py-1.5 pl-3 pr-2" : "";
         return m ? (
-          <div key={i}>
+          <div key={i} className={wrap}>
             <dt className="inline font-semibold text-fg">{m[1]}: </dt>
-            <dd className="inline text-muted">{m[2]}</dd>
+            <dd dir="auto" className={cn("inline", hot ? "text-fg" : "text-muted")}>{m[2]}</dd>
           </div>
         ) : (
           <p key={i} className="text-muted">
@@ -1099,13 +1349,48 @@ function DraftCard({
   draft,
   onChange,
   onRewrite,
+  manual,
 }: {
   target: Target;
   draft: Draft;
   onChange: (p: Partial<Draft>) => void;
   onRewrite: () => void;
+  manual: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [editMode, setEditMode] = useState(false);
+  const [instruction, setInstruction] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [aiError, setAiError] = useState("");
+  const [prev, setPrev] = useState<{ subject: string; body: string } | null>(null);
+  // an empty ready draft (write by hand) opens in edit mode and stays there
+  if (draft.status === "ready" && !draft.body && !editMode) setEditMode(true);
+  const editing = editMode;
+
+  async function askAi() {
+    const text = instruction.trim();
+    if (text.length < 3 || asking) return;
+    setAsking(true);
+    setAiError("");
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) throw new Error("Sign in again to use AI edits.");
+      const res = await fetch("/api/emails/rewrite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ subject: draft.subject, body: draft.body, instruction: text, company: target.company }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { subject?: string; body?: string; error?: string };
+      if (!res.ok || data.error || !data.body) throw new Error(data.error || `The change didn't come back (error ${res.status}).`);
+      setPrev({ subject: draft.subject, body: draft.body });
+      onChange({ subject: data.subject ?? draft.subject, body: data.body });
+      setInstruction("");
+    } catch (e) {
+      setAiError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+    } finally {
+      setAsking(false);
+    }
+  }
   const busy = draft.status === "researching";
   const hasResearch = draft.summary || draft.sources.length > 0;
   const canApprove = draft.status === "ready" && draft.subject.trim() && draft.body.trim();
@@ -1149,7 +1434,10 @@ function DraftCard({
           <button type="button" onClick={onRewrite} className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-3 font-semibold hover:bg-fg/5">
             <RefreshCw className="size-4" /> Retry draft
           </button>
-          <button type="button" onClick={() => onChange({ status: "ready", error: "" })} className="h-10 rounded-lg px-3 font-semibold text-muted hover:text-fg">
+          <button type="button" onClick={() => {
+              setEditMode(true);
+              onChange({ status: "ready", error: "" });
+            }} className="h-10 rounded-lg px-3 font-semibold text-muted hover:text-fg">
             Write by hand
           </button>
         </div>
@@ -1157,12 +1445,44 @@ function DraftCard({
 
       {(draft.status === "ready" || draft.status === "researching") && (
         <div className="relative mt-4 space-y-4">
-          <Field label="Subject">
-            <input dir="auto" disabled={busy} value={draft.subject} onChange={(e) => onChange({ subject: e.target.value })} className={cn(FIELD, "h-11 disabled:opacity-50")} />
-          </Field>
-          <Field label="Email body">
-            <textarea dir="auto" disabled={busy} rows={10} value={draft.body} onChange={(e) => onChange({ body: e.target.value })} className={cn(FIELD, "py-3 disabled:opacity-50")} />
-          </Field>
+          {editing ? (
+            <>
+              <Field label="Subject">
+                <input
+                  dir="auto"
+                  disabled={busy || asking}
+                  value={draft.subject}
+                  onChange={(e) => onChange({ subject: e.target.value })}
+                  className={cn(FIELD, "h-12 text-base font-semibold disabled:opacity-50")}
+                />
+                <span
+                  className={cn("mt-1 block text-xs tabular-nums", draft.subject.length > SUBJECT_WARN ? "text-amber" : "text-muted")}
+                  aria-live="polite"
+                >
+                  {draft.subject.length} characters
+                  {draft.subject.length > SUBJECT_WARN && " · Long subjects get cut off. Aim for 70 or fewer."}
+                </span>
+              </Field>
+              <Field label="Email body">
+                <AutoTextarea
+                  dir="auto"
+                  disabled={busy || asking}
+                  minRows={10}
+                  value={draft.body}
+                  onChange={(e) => onChange({ body: e.target.value })}
+                  className={cn(FIELD, "py-3 text-base leading-relaxed disabled:opacity-50")}
+                />
+                <span className="mt-1 block text-xs tabular-nums text-muted" aria-live="polite">
+                  {wordCount(draft.body)} {wordCount(draft.body) === 1 ? "word" : "words"}
+                </span>
+              </Field>
+            </>
+          ) : (
+            <div className="rounded-xl border border-line bg-bg p-4">
+              <p dir="auto" className="break-words font-semibold">{draft.subject || "No subject"}</p>
+              <p dir="auto" className="mt-3 max-h-72 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-relaxed">{draft.body}</p>
+            </div>
+          )}
         </div>
       )}
 
@@ -1224,10 +1544,76 @@ function DraftCard({
             </div>
           )}
 
+          {draft.body && (
+            <div className="rounded-xl border border-line bg-bg p-3">
+              <label htmlFor={`ask-${target.id}`} className="mb-1.5 block text-xs font-medium text-muted">
+                Ask AI to change it
+              </label>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  id={`ask-${target.id}`}
+                  dir="auto"
+                  value={instruction}
+                  disabled={asking}
+                  placeholder="e.g. make it shorter, more formal, mention our Ramadan event"
+                  onChange={(e) => setInstruction(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void askAi();
+                    }
+                  }}
+                  className={cn(FIELD, "h-11 bg-raised text-sm disabled:opacity-50")}
+                />
+                <button
+                  type="button"
+                  onClick={() => void askAi()}
+                  disabled={asking || instruction.trim().length < 3}
+                  className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-sky px-4 text-sm font-semibold text-[#071a33] transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {asking ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Sparkles className="size-4" aria-hidden />}
+                  {asking ? "Changing…" : "Change it"}
+                </button>
+              </div>
+              {aiError && (
+                <p role="alert" className="mt-2 text-xs text-coral">
+                  {aiError}
+                </p>
+              )}
+              {prev && !asking && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChange({ subject: prev.subject, body: prev.body });
+                    setPrev(null);
+                  }}
+                  className="mt-2 inline-flex h-10 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-sky hover:underline focus-visible:outline-2 focus-visible:outline-sky"
+                >
+                  <Undo2 className="size-3.5" aria-hidden /> Undo
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <button type="button" onClick={onRewrite} className="inline-flex h-10 items-center gap-2 rounded-xl border border-line px-4 text-sm font-semibold hover:bg-fg/5">
-              <RefreshCw className="size-4" /> Rewrite
-            </button>
+            <div className="flex flex-wrap gap-2">
+              {draft.body && (
+                <button
+                  type="button"
+                  onClick={() => setEditMode((e) => !e)}
+                  aria-pressed={editing}
+                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-line px-4 text-sm font-semibold hover:bg-fg/5"
+                >
+                  {editing ? <Check className="size-4" aria-hidden /> : <Pencil className="size-4" aria-hidden />}
+                  {editing ? "Done editing" : "Edit"}
+                </button>
+              )}
+              {!manual && (
+                <button type="button" onClick={onRewrite} className="inline-flex h-10 items-center gap-2 rounded-xl border border-line px-4 text-sm font-semibold hover:bg-fg/5">
+                  <RefreshCw className="size-4" /> Rewrite
+                </button>
+              )}
+            </div>
             <label className={cn("inline-flex items-center gap-3 text-sm font-semibold", canApprove ? "cursor-pointer" : "cursor-not-allowed opacity-50")}>
               Approved
               <button

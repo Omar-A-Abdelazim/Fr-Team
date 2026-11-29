@@ -4,9 +4,9 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { X } from "lucide-react";
 import { useState } from "react";
 import { DuplicateCompareDialog, type CompareMatch } from "@/components/sponsors/duplicate-compare-dialog";
-import { REFUSAL_LABELS, STATUS_META, STATUSES, TYPE_COLOR } from "@/lib/constants";
+import { PAIN_PRESETS, REFUSAL_LABELS, STATUS_META, STATUSES, TYPE_COLOR } from "@/lib/constants";
 import { findDuplicates, formatMatchedFields } from "@/lib/duplicates";
-import type { SponsorPatch } from "@/lib/firebase/data";
+import { setPainPoint, type SponsorPatch } from "@/lib/firebase/data";
 import { GROUP_LABEL, GROUP_OF, PARTNER_GROUPS } from "@/lib/scoring";
 import type { DuplicateFlag, PartnerType, RefusalCategory, Sponsor, SponsorStatus } from "@/types";
 import { cn } from "@/lib/utils";
@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 export type SponsorDraft = Pick<
   Sponsor,
   "name" | "partnerType" | "website" | "email" | "phone" | "facebook" | "instagram" | "linkedin" | "description"
->;
+> & { painPoint?: string };
 
 const EMPTY: SponsorDraft = {
   name: "",
@@ -28,7 +28,65 @@ const EMPTY: SponsorDraft = {
   description: "",
 };
 
-const STEPS = ["Company", "Contacts", "Context"] as const;
+const STEPS = ["Pain point", "Company", "Contacts", "Context"] as const;
+const EDIT_STEPS = ["Company", "Contacts", "Context"] as const;
+
+/** Selected chips joined with "; ", then the member's own details. */
+function joinPain(chips: string[], details: string) {
+  const t = details.trim();
+  return [...chips, ...(t ? [t] : [])].join("; ");
+}
+
+function PainPointField({
+  chips,
+  details,
+  onChips,
+  onDetails,
+}: {
+  chips: string[];
+  details: string;
+  onChips: (c: string[]) => void;
+  onDetails: (d: string) => void;
+}) {
+  return (
+    <fieldset>
+      <legend className="text-sm font-medium">What are they struggling with?</legend>
+      <p id="pain-help" className="mb-3 mt-1 text-xs text-muted">
+        Their pain point or gap. The AI builds the email&apos;s hook from it.
+      </p>
+      <div className="mb-3 flex flex-wrap gap-2">
+        {PAIN_PRESETS.map((p) => {
+          const on = chips.includes(p);
+          return (
+            <button
+              key={p}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onChips(on ? chips.filter((c) => c !== p) : [...chips, p])}
+              className={cn(
+                "min-h-9 rounded-full border px-3 py-1.5 text-left text-xs font-medium transition-colors duration-150",
+                on ? "border-transparent bg-gold text-[#071a33]" : "border-line text-muted hover:text-fg",
+              )}
+            >
+              {p}
+            </button>
+          );
+        })}
+      </div>
+      <label className="block">
+        <span className="mb-1.5 block text-xs font-medium text-muted">Details, in your own words (Arabic or English)</span>
+        <textarea
+          dir="auto"
+          rows={3}
+          value={details}
+          aria-describedby="pain-help"
+          onChange={(e) => onDetails(e.target.value)}
+          className="w-full rounded-xl border border-line bg-bg p-3.5 outline-none focus:border-sky"
+        />
+      </label>
+    </fieldset>
+  );
+}
 
 function Input({
   label,
@@ -74,6 +132,8 @@ export function AddSponsor({
   ownerName?: string;
 }) {
   const [d, setD] = useState<SponsorDraft>(EMPTY);
+  const [chips, setChips] = useState<string[]>([]);
+  const [details, setDetails] = useState("");
   const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
   const [matches, setMatches] = useState<CompareMatch[]>([]);
@@ -84,6 +144,8 @@ export function AddSponsor({
     onClose();
     setTimeout(() => {
       setD(EMPTY);
+      setChips([]);
+      setDetails("");
       setStep(0);
       setMatches([]);
     }, 200);
@@ -91,7 +153,7 @@ export function AddSponsor({
 
   async function save(flag: DuplicateFlag | null) {
     setSaving(true);
-    const ok = await onSave(d, flag);
+    const ok = await onSave({ ...d, painPoint: joinPain(chips, details) }, flag);
     setSaving(false);
     if (ok) close();
   }
@@ -111,7 +173,7 @@ export function AddSponsor({
     void save(null);
   }
 
-  const canNext = step === 0 ? d.name.trim().length > 1 : true;
+  const canNext = step === 1 ? d.name.trim().length > 1 : true;
 
   return (
     <>
@@ -171,7 +233,8 @@ export function AddSponsor({
                     transition={{ duration: 0.2 }}
                     className="space-y-5"
                   >
-                    {step === 0 && (
+                    {step === 0 && <PainPointField chips={chips} details={details} onChips={setChips} onDetails={setDetails} />}
+                    {step === 1 && (
                       <>
                         <Input label="Company name" value={d.name} onChange={set("name")} dir="auto" />
                         <Input label="Website" value={d.website} onChange={set("website")} hint="We check contact details for duplicates." />
@@ -196,7 +259,7 @@ export function AddSponsor({
                         </fieldset>
                       </>
                     )}
-                    {step === 1 && (
+                    {step === 2 && (
                       <>
                         <Input label="Email" type="email" value={d.email} onChange={set("email")} />
                         <Input label="Phone" type="tel" value={d.phone} onChange={set("phone")} />
@@ -205,7 +268,7 @@ export function AddSponsor({
                         <Input label="Instagram" value={d.instagram} onChange={set("instagram")} hint="Handle or profile URL" />
                       </>
                     )}
-                    {step === 2 && (
+                    {step === 3 && (
                       <label className="block">
                         <span className="mb-1.5 block text-sm font-medium">What have they sponsored before?</span>
                         <textarea
@@ -310,6 +373,8 @@ export function EditSponsor({
   const [instagram, setInstagram] = useState(sponsor?.instagram ?? "");
   const [linkedin, setLinkedin] = useState(sponsor?.linkedin ?? "");
   const [description, setDescription] = useState(sponsor?.description ?? "");
+  const [pChips, setPChips] = useState<string[]>([]);
+  const [pDetails, setPDetails] = useState(sponsor?.painPoint ?? "");
   const [status, setStatus] = useState<SponsorStatus>(sponsor?.status ?? "not_contacted");
   const [refusalCat, setRefusalCat] = useState<RefusalCategory | "">(sponsor?.refusal?.category ?? "");
   const [refusalDetails, setRefusalDetails] = useState(sponsor?.refusal?.details ?? "");
@@ -343,6 +408,10 @@ export function EditSponsor({
             }
           : null,
     });
+    if (ok && sponsor) {
+      const next = joinPain(pChips, pDetails);
+      if (next !== (sponsor.painPoint ?? "").trim()) await setPainPoint(sponsor.id, next).catch(() => {});
+    }
     setSaving(false);
     if (ok) onClose();
   }
@@ -388,7 +457,7 @@ export function EditSponsor({
             </header>
 
             <ol className="flex gap-2 px-6 pt-5">
-              {STEPS.map((s, i) => (
+              {EDIT_STEPS.map((s, i) => (
                 <li key={s} className="flex-1">
                   <button
                     type="button"
@@ -442,6 +511,7 @@ export function EditSponsor({
                 )}
                 {step === 2 && (
                   <>
+                    <PainPointField chips={pChips} details={pDetails} onChips={setPChips} onDetails={setPDetails} />
                     <label className="block">
                       <span className="mb-1.5 block text-sm font-medium">Notes</span>
                       <textarea

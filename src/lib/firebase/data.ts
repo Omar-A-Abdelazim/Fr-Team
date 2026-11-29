@@ -82,7 +82,7 @@ export function useMembers(enabled = true) {
 export type NewSponsor = Pick<
   Sponsor,
   "name" | "partnerType" | "website" | "email" | "phone" | "facebook" | "instagram" | "linkedin" | "description"
->;
+> & { painPoint?: string };
 
 /**
  * New sponsors count immediately (even when flagged as a possible different company after a contact match,
@@ -416,4 +416,9 @@ export function useScheduled(uid: string | undefined) {
 export async function cancelScheduled(id: string) {
   const { deleteDoc } = await import("firebase/firestore");
   await deleteDoc(doc(db, "scheduledEmails", id));
+}
+
+/** Saves a sponsor's pain point (owner or admin). Used from the email composer. */
+export async function setPainPoint(id: string, painPoint: string) {
+  await updateDoc(doc(db, "sponsors", id), { painPoint: painPoint.trim().slice(0, 1000), updatedAt: serverTimestamp() });
 }

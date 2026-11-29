@@ -262,6 +262,14 @@ export function EmailPanel({
                   </Section>
                 )}
 
+                {sponsor?.painPoint && (
+                  <Section title="Pain point">
+                    <p dir="auto" className="whitespace-pre-wrap break-words rounded-2xl border border-line border-l-gold bg-raised p-4 text-sm leading-relaxed [border-left-width:3px]">
+                      {sponsor.painPoint}
+                    </p>
+                  </Section>
+                )}
+
                 <Section title="Email">
                   {email ? (
                     <div className="space-y-3">

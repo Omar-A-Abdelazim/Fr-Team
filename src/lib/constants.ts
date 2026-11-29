@@ -43,3 +43,15 @@ export const TYPE_COLOR: Record<PartnerType, string> = {
   Technical: "var(--blue)",
   Logistics: "var(--mint)",
 };
+
+/** Quick picks for a sponsor's pain point (members can also write their own). */
+export const PAIN_PRESETS = [
+  "Lots of followers, but few of them turn into customers",
+  "Marketing campaigns aren't reaching the right people",
+  "Good marketing, but people aren't interested in the service yet",
+  "Low awareness among students and young people",
+  "Struggling to hire good engineers or fresh graduates",
+  "Launching a new product and needs early users",
+  "Strong competitors are winning the youth market",
+  "Weak presence in Mansoura / the Delta region",
+] as const;

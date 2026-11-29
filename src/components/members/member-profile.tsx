@@ -229,6 +229,11 @@ export function MemberProfile() {
                         <tr key={s.id} className={cn("transition-colors duration-150 hover:bg-sky/10", i % 2 === 1 && "bg-fg/[0.03]")}>
                           <th scope="row" className={cn(TD, "max-w-48 text-left font-semibold")}>
                             <span className="block truncate" dir="auto" title={s.name}>{s.name}</span>
+                            {s.painPoint && (
+                              <span className="mt-0.5 block truncate text-xs font-normal text-muted" dir="auto" title={s.painPoint}>
+                                Pain: {s.painPoint}
+                              </span>
+                            )}
                           </th>
                           <td className={cn(TD, "whitespace-nowrap")}>
                             <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold text-[#071a33]" style={{ background: TYPE_COLOR[s.partnerType] }}>
