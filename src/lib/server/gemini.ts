@@ -15,7 +15,7 @@ export type GeminiResult =
 
 export async function gemini(
   prompt: string,
-  opts: { search?: boolean; noSearchPrompt?: string; timeoutMs?: number } = {},
+  opts: { search?: boolean; noSearchPrompt?: string; timeoutMs?: number; deadline?: number } = {},
 ): Promise<GeminiResult> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return { ok: false, error: "AI isn't set up yet (GEMINI_API_KEY is missing).", status: 503 };
@@ -30,6 +30,9 @@ export async function gemini(
 
   let last: Response | null = null;
   for (const a of attempts) {
+    // Never run past the caller's deadline (so the server function doesn't time out with a 504).
+    const left = (opts.deadline ?? Infinity) - Date.now();
+    if (left < 4000) break;
     let res: Response;
     try {
       res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${a.model}:generateContent`, {
@@ -39,7 +42,7 @@ export async function gemini(
           contents: [{ role: "user", parts: [{ text: a.search ? prompt : (opts.noSearchPrompt ?? prompt) }] }],
           ...(a.search ? { tools: [{ google_search: {} }] } : {}),
         }),
-        signal: AbortSignal.timeout(opts.timeoutMs ?? 50_000),
+        signal: AbortSignal.timeout(Math.min(opts.timeoutMs ?? 40_000, left)),
       });
     } catch {
       continue;

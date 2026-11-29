@@ -2,7 +2,7 @@ import { FIRESTORE, getCaller, isFail, json } from "@/lib/server/auth";
 import { ask, parseJson, readWebsite } from "@/lib/server/ai";
 import { domainOf } from "@/lib/duplicates";
 
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const FREE_MAIL = /^(gmail|yahoo|hotmail|outlook|icloud|live)\./;
@@ -51,6 +51,8 @@ export async function POST(req: Request) {
 }
 
 async function handle(req: Request) {
+  // Time budget: research must finish by ~55s and writing by ~110s, well under the function limit.
+  const started = Date.now();
   const me = await getCaller(req);
   if (isFail(me)) return json({ error: me.error }, me.status);
 
@@ -109,7 +111,12 @@ async function handle(req: Request) {
       'Return ONLY JSON: {"overview": string, "offerings": string, "market": string, "momentum": string (recent news / how business seems to be going), "needs": string (what they likely care about now, e.g. brand awareness with young people, hiring engineers, launching a product), "csr": string, "angle": string (the single most convincing reason THIS company would sponsor a 300-student engineering event), "confidence": "high"|"medium"|"low"}',
     ].join("\n\n");
 
-  const research = await ask(researchPrompt(true), { search: true, noSearchPrompt: researchPrompt(false) });
+  const research = await ask(researchPrompt(true), {
+    search: true,
+    noSearchPrompt: researchPrompt(false),
+    timeoutMs: 30_000,
+    deadline: started + 55_000,
+  });
   if (!research.ok && research.status === 503) return json({ error: research.error }, 503);
   const brief: Brief = (research.ok && parseJson<Brief>(research.text)) || {};
 
@@ -141,7 +148,7 @@ async function handle(req: Request) {
     'Return ONLY JSON: {"subject": string, "body": string}',
   ].join("\n");
 
-  const r = await ask(writePrompt);
+  const r = await ask(writePrompt, { timeoutMs: 35_000, deadline: started + 110_000 });
   if (!r.ok) return json({ error: r.error }, r.status);
   const parsed = parseJson<{ subject?: unknown; body?: unknown }>(r.text);
   if (!parsed || typeof parsed.subject !== "string" || typeof parsed.body !== "string") {

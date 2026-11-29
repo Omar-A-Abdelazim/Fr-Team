@@ -12,7 +12,7 @@ export type AiResult =
 
 type GroqMessage = { role: "system" | "user"; content: string };
 
-async function groq(prompt: string, search: boolean, timeoutMs = 50_000): Promise<AiResult> {
+async function groq(prompt: string, search: boolean, timeoutMs = 40_000, deadline = Infinity): Promise<AiResult> {
   const key = process.env.GROQ_API_KEY;
   if (!key) return { ok: false, error: "Groq isn't set up.", status: 503 };
   const models = search
@@ -20,6 +20,8 @@ async function groq(prompt: string, search: boolean, timeoutMs = 50_000): Promis
     : ["openai/gpt-oss-120b", "qwen/qwen3.6-27b", "openai/gpt-oss-20b"];
   let lastStatus = 502;
   for (const model of models) {
+    const left = deadline - Date.now();
+    if (left < 4000) break;
     let res: Response;
     try {
       res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -30,7 +32,7 @@ async function groq(prompt: string, search: boolean, timeoutMs = 50_000): Promis
           messages: [{ role: "user", content: prompt }] satisfies GroqMessage[],
           temperature: 0.5,
         }),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(Math.min(timeoutMs, left)),
       });
     } catch {
       continue;
@@ -66,17 +68,17 @@ async function groq(prompt: string, search: boolean, timeoutMs = 50_000): Promis
  */
 export async function ask(
   prompt: string,
-  opts: { search?: boolean; noSearchPrompt?: string; timeoutMs?: number } = {},
+  opts: { search?: boolean; noSearchPrompt?: string; timeoutMs?: number; deadline?: number } = {},
 ): Promise<AiResult> {
   const g = await gemini(prompt, opts);
   if (g.ok) {
     // Prefer a searched answer; if Gemini could only answer without search, try Groq's search model first.
     if (!opts.search || g.usedSearch || !process.env.GROQ_API_KEY) return { ...g, provider: "gemini" };
-    const q = await groq(prompt, true, opts.timeoutMs);
+    const q = await groq(prompt, true, opts.timeoutMs, opts.deadline);
     if (q.ok && q.usedSearch) return q;
     return { ...g, provider: "gemini" };
   }
-  const q = await groq(opts.search ? prompt : (opts.noSearchPrompt ?? prompt), !!opts.search, opts.timeoutMs);
+  const q = await groq(opts.search ? prompt : (opts.noSearchPrompt ?? prompt), !!opts.search, opts.timeoutMs, opts.deadline);
   if (q.ok) return q;
   if (!process.env.GEMINI_API_KEY && !process.env.GROQ_API_KEY) {
     return { ok: false, error: "AI isn't set up yet (add GEMINI_API_KEY or GROQ_API_KEY).", status: 503 };
