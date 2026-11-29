@@ -373,3 +373,47 @@ export async function saveBranchFacts(facts: string, by: string) {
 export async function readBranchFacts() {
   return ((await getDoc(doc(db, "settings", "branch"))).data()?.facts as string) ?? "";
 }
+
+export type ScheduledEmail = {
+  id: string;
+  senderId: string;
+  to: string;
+  company: string;
+  sponsorId: string;
+  subject: string;
+  body: string;
+  attachments: { filename: string; url: string }[];
+  sendAt: string;
+  status: "scheduled" | "sending" | "sent" | "failed";
+  error?: string;
+  batchId: string;
+};
+
+/** A member's scheduled emails (admins may pass anyone's uid), soonest first. */
+export function useScheduled(uid: string | undefined) {
+  const [items, setItems] = useState<ScheduledEmail[]>([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    if (!uid) return;
+    return onSnapshot(
+      query(collection(db, "scheduledEmails"), where("senderId", "==", uid)),
+      (snap) => {
+        const list = snap.docs.map((d) => {
+          const x = d.data();
+          return { ...(x as ScheduledEmail), id: d.id, sendAt: iso(x.sendAt) };
+        });
+        list.sort((a, b) => a.sendAt.localeCompare(b.sendAt));
+        setItems(list);
+        setLoading(false);
+      },
+      () => setLoading(false),
+    );
+  }, [uid]);
+  return { items, loading };
+}
+
+/** Cancels a scheduled email that hasn't gone out yet. */
+export async function cancelScheduled(id: string) {
+  const { deleteDoc } = await import("firebase/firestore");
+  await deleteDoc(doc(db, "scheduledEmails", id));
+}

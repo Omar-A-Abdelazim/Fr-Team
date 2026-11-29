@@ -69,6 +69,15 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Emails waiting to be sent at a chosen time. The server (service account) sends and updates them.
+    match /scheduledEmails/{id} {
+      allow read: if isApproved() && (resource.data.senderId == request.auth.uid || isAdmin());
+      allow create: if isApproved() && request.resource.data.senderId == request.auth.uid
+        && request.resource.data.status == "scheduled";
+      allow delete: if isApproved() && resource.data.senderId == request.auth.uid && resource.data.status == "scheduled";
+      allow update: if false;
+    }
+
     match /settings/{doc} {
       allow read: if isApproved();
       allow write: if isAdmin();

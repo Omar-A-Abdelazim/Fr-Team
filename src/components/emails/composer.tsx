@@ -23,7 +23,7 @@ import {
   Trash2,
 } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { upload, uploadPresigned } from "@vercel/blob/client";
 import { toast } from "sonner";
@@ -31,6 +31,7 @@ import { auth } from "@/lib/firebase/client";
 import { setStatus, useSponsors } from "@/lib/firebase/data";
 import { useAuth } from "@/lib/firebase/auth-context";
 import { SentCelebration } from "@/components/fx/sent-celebration";
+import { ModeToggle, ScheduleForm, ScheduledDone, scheduleEmails, type SendMode } from "@/components/scheduled/schedule-panel";
 import { cn } from "@/lib/utils";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
@@ -1290,6 +1291,11 @@ function SendStep({
   const [busy, setBusy] = useState(false);
   const [offMsg, setOffMsg] = useState("");
   const alive = useRef(true);
+  const router = useRouter();
+  const [mode, setMode] = useState<SendMode>("now");
+  const [scheduling, setScheduling] = useState(false);
+  const [schedError, setSchedError] = useState("");
+  const [scheduled, setScheduled] = useState<{ count: number; sendAt: string } | null>(null);
 
   useEffect(() => {
     alive.current = true;
@@ -1303,6 +1309,26 @@ function SendStep({
   const sentCount = targets.filter((t) => stateOf(t.id).status === "sent").length;
   const unsent = targets.filter((t) => stateOf(t.id).status !== "sent");
   const allSent = targets.length > 0 && sentCount === targets.length;
+
+  async function schedule(sendAt: Date) {
+    if (scheduling) return;
+    setScheduling(true);
+    setSchedError("");
+    try {
+      const items = unsent.map((t) => ({ to: t.email, subject: drafts[t.id].subject, body: drafts[t.id].body, company: t.company, sponsorId: t.sponsorId }));
+      const r = await scheduleEmails(sendAt, items, attachments);
+      if (alive.current) setScheduled(r);
+    } catch (e) {
+      if (alive.current) setSchedError(e instanceof Error ? e.message : "Something went wrong.");
+    } finally {
+      if (alive.current) setScheduling(false);
+    }
+  }
+
+  function leaveScheduled(to: string) {
+    onFinish();
+    router.push(to);
+  }
 
   async function sendOne(t: Target): Promise<"ok" | "fail" | "off"> {
     const d = drafts[t.id];
@@ -1388,6 +1414,12 @@ function SendStep({
         )}
       </AnimatePresence>
 
+      <AnimatePresence>
+        {scheduled && (
+          <ScheduledDone key="scheduled" count={scheduled.count} sendAt={scheduled.sendAt} onSee={() => leaveScheduled("/app/sent?tab=scheduled")} onHome={() => leaveScheduled("/app")} />
+        )}
+      </AnimatePresence>
+
       <AnimatePresence>{allSent && <SentCelebration key="celebrate" count={sentCount} onFinish={onFinish} />}</AnimatePresence>
 
       {targets.length === 0 ? (
@@ -1400,6 +1432,10 @@ function SendStep({
         </div>
       ) : (
         <>
+          <ModeToggle value={mode} onChange={(m) => { setMode(m); setSchedError(""); }} disabled={busy || scheduling} />
+
+          {mode === "schedule" && unsent.length > 0 && <ScheduleForm count={unsent.length} busy={scheduling} error={schedError} onSubmit={(d) => void schedule(d)} />}
+
           {attachments.length > 0 && (
             <div className="rounded-2xl border border-line bg-raised p-4">
               <p className="mb-2 text-sm font-semibold">Attached to every email</p>
@@ -1411,6 +1447,7 @@ function SendStep({
             </div>
           )}
 
+          {mode === "now" && (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-muted">
               {sentCount} of {targets.length} sent
@@ -1425,6 +1462,7 @@ function SendStep({
               {busy ? "Sending…" : `Send all approved (${unsent.length})`}
             </button>
           </div>
+          )}
 
           <ul className="space-y-4">
             {targets.map((t, i) => {
@@ -1457,7 +1495,7 @@ function SendStep({
                           <Check className="size-4" /> Sent
                         </span>
                       )}
-                      {(st.status === "ready" || st.status === "failed") && (
+                      {mode === "now" && (st.status === "ready" || st.status === "failed") && (
                         <button
                           type="button"
                           disabled={busy}

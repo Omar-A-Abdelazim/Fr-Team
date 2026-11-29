@@ -2,8 +2,10 @@
 
 import { motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Building2, CheckCircle2, Clock, Send, XCircle, type LucideIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import { ScheduledList } from "@/components/scheduled/scheduled-list";
 import { Envelope, Spark } from "@/components/auth/shapes";
 import { CountUp } from "@/components/motion/count-up";
 import { EmailPanel } from "@/components/sent/email-panel";
@@ -11,12 +13,22 @@ import { REPLY_META } from "@/components/sent/meta";
 import { EmailsTable, buildRows, type SheetView } from "@/components/tables/emails-table";
 import { useRowActions } from "@/components/tables/use-email-actions";
 import { useAuth } from "@/lib/firebase/auth-context";
-import { useMyEmails, useSponsors, linkEmails } from "@/lib/firebase/data";
+import { useMyEmails, useScheduled, useSponsors, linkEmails } from "@/lib/firebase/data";
 import { cn } from "@/lib/utils";
 
 type Tile = { key: string; label: string; color: string; value: number; icon: LucideIcon; view: SheetView; hint: string };
 
 export function MyEmails() {
+  return (
+    <Suspense fallback={<div className="mx-auto h-72 max-w-6xl animate-pulse rounded-2xl border border-line bg-raised" aria-busy="true" />}>
+      <MyEmailsInner />
+    </Suspense>
+  );
+}
+
+function MyEmailsInner() {
+  const router = useRouter();
+  const tab = useSearchParams().get("tab") === "scheduled" ? "scheduled" : "sent";
   const { profile } = useAuth();
   const uid = profile?.id;
   const { emails: rawEmails, loading } = useMyEmails(uid);
@@ -25,6 +37,8 @@ export function MyEmails() {
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [view, setView] = useState<SheetView>({ scope: "all", filter: "all" });
   const actions = useRowActions(uid, sponsors);
+  const { items: scheduled, loading: scheduledLoading } = useScheduled(uid);
+  const pendingCount = scheduled.filter((i) => i.status === "scheduled").length;
 
   const rows = useMemo(() => (uid ? buildRows(emails, sponsors, uid) : []), [emails, sponsors, uid]);
   const tiles = useMemo<Tile[]>(() => {
@@ -46,6 +60,29 @@ export function MyEmails() {
           <h1 className="font-display text-3xl font-bold sm:text-4xl">My emails</h1>
           <p className="mt-1.5 max-w-xl text-muted">Every sponsor you logged, sent or not. Update each one when they reply.</p>
         </div>
+        <div role="tablist" aria-label="My emails view" className="inline-grid w-full grid-cols-2 rounded-full border border-line bg-raised p-1 sm:w-96">
+          {([
+            ["sent", "Sent & sponsors"],
+            ["scheduled", `Scheduled (${pendingCount})`],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              id={`tab-${key}`}
+              aria-selected={tab === key}
+              aria-controls="my-emails-panel"
+              onClick={() => router.replace(key === "sent" ? "/app/sent" : "/app/sent?tab=scheduled", { scroll: false })}
+              className={cn(
+                "h-10 rounded-full text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky",
+                tab === key ? "bg-gold text-[#071a33]" : "text-muted hover:text-fg",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {tab === "sent" && (
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
           {tiles.map((t) => {
             const active = view.scope === t.view.scope && view.filter === t.view.filter;
@@ -75,15 +112,20 @@ export function MyEmails() {
             );
           })}
         </div>
+        )}
       </header>
 
-      {loading || !uid ? (
+      <div id="my-emails-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+      {tab === "scheduled" ? (
+        <ScheduledList items={scheduled} loading={scheduledLoading || !uid} />
+      ) : loading || !uid ? (
         <div className="h-72 animate-pulse rounded-2xl border border-line bg-raised" aria-busy="true" aria-label="Loading emails" />
       ) : emails.length === 0 && !sponsors.some((s) => s.ownerId === uid) ? (
         <EmptyState />
       ) : (
         <EmailsTable emails={emails} sponsors={sponsors} ownerId={uid} actions={actions} view={view} onViewChange={setView} onOpen={(r) => setOpenKey(r.key)} />
       )}
+      </div>
 
       <EmailPanel
         row={open}
