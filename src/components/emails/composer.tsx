@@ -37,6 +37,7 @@ import { useAllTemplates, type LibraryItem } from "@/components/templates/shared
 import { SentCelebration } from "@/components/fx/sent-celebration";
 import { ModeToggle, ScheduleForm, ScheduledDone, scheduleEmails, type SendMode } from "@/components/scheduled/schedule-panel";
 import { cn } from "@/lib/utils";
+import { HandEditor, type TextPair } from "@/components/emails/hand-editor";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 const STEPS = ["Setup", "Drafts", "Send"] as const;
@@ -56,7 +57,6 @@ type Target = {
   origPain: string;
   savePain: boolean;
 };
-type Mode = "ai" | "manual";
 type Source = { title: string; url: string };
 type Status = "waiting" | "researching" | "ready" | "failed";
 type Draft = {
@@ -67,9 +67,16 @@ type Draft = {
   sources: Source[];
   approved: boolean;
   error: string;
-  /** Subject + body as first filled from the member's template (to tell later edits apart). */
-  tpl?: string;
+  /** Which text is active (and gets sent): the AI draft or the one written by hand. */
+  mode: "ai" | "hand";
+  /** The text of the other mode, kept so switching never loses either. */
+  other: TextPair;
 };
+
+const aiOf = (d: Draft): TextPair => (d.mode === "ai" ? { subject: d.subject, body: d.body } : d.other);
+const hasAi = (d?: Draft) => !!d && d.status === "ready" && !!aiOf(d).body;
+/** A by-hand draft is ready once it has a subject and body; an AI draft once it has been written. */
+const isReady = (d?: Draft) => !!d && (d.mode === "hand" ? !!(d.subject.trim() && d.body.trim()) : d.status === "ready");
 
 const ACCEPT = ".pdf,.ppt,.pptx,.doc,.docx,.png,.jpg,.jpeg";
 const ACCEPT_RE = /\.(pdf|pptx?|docx?|png|jpe?g)$/i;
@@ -167,24 +174,9 @@ function AttachmentChip({ a, onRemove }: { a: Attachment; onRemove?: () => void 
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-const VARS = ["{company}", "{contact}", "{pain}", "{sender}"] as const;
 const SUBJECT_WARN = 70;
 
 const wordCount = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
-
-/** Fills {company} {contact} {pain} {sender}; with no pain point the sentence holding {pain} is dropped. */
-function fillTemplate(text: string, v: { company: string; contact: string; pain: string; sender: string }) {
-  let out = text;
-  if (!v.pain.trim()) out = out.replace(/[^.!?\n]*\{pain\}[^.!?\n]*[.!?]?[ \t]*/gi, "");
-  return out
-    .replace(/\{company\}/gi, v.company)
-    .replace(/\{contact\}/gi, v.contact)
-    .replace(/\{sender\}/gi, v.sender)
-    .replace(/\{pain\}/gi, v.pain.trim())
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
 
 function AutoTextarea({ value, minRows = 8, className, ...rest }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { value: string; minRows?: number }) {
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -205,6 +197,8 @@ const blankDraft = (status: Status = "waiting"): Draft => ({
   sources: [],
   approved: false,
   error: "",
+  mode: "ai",
+  other: { subject: "", body: "" },
 });
 
 async function runPool<T>(items: T[], limit: number, fn: (item: T) => Promise<void>) {
@@ -282,9 +276,6 @@ export function EmailComposer() {
   const [refs, setRefs] = useState<string[]>([""]);
   const [targets, setTargets] = useState<Target[]>([]);
   const [attempted, setAttempted] = useState(false);
-  const [mode, setMode] = useState<Mode>("ai");
-  const [mSubject, setMSubject] = useState("");
-  const [mBody, setMBody] = useState("");
 
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [aiOff, setAiOff] = useState(false);
@@ -294,15 +285,12 @@ export function EmailComposer() {
   // ---- validation -------------------------------------------------------
   const filledRefs = refs.map((r) => r.trim()).filter(Boolean);
   const validTargets = targets.filter((t) => t.sponsorId && t.company.trim() && EMAIL_RE.test(t.email.trim()));
-  const manual = mode === "manual";
   const errors = {
-    purpose: !manual && purpose.trim().length < 15 ? "Write at least 15 characters so the drafts have something to work from." : "",
-    refs: !manual && filledRefs.length < 1 ? "Paste at least one email that worked before." : "",
-    subject: manual && !mSubject.trim() ? "Write a subject." : "",
-    body: manual && !mBody.trim() ? "Write the email." : "",
+    purpose: purpose.trim().length < 15 ? "Write at least 15 characters so the drafts have something to work from." : "",
+    refs: filledRefs.length < 1 ? "Paste at least one email that worked before." : "",
     targets: validTargets.length < 1 ? "Add at least one company with a valid email." : "",
   };
-  const setupOk = !errors.purpose && !errors.refs && !errors.subject && !errors.body && !errors.targets;
+  const setupOk = !errors.purpose && !errors.refs && !errors.targets;
 
   const [session, setSession] = useState(0);
 
@@ -402,9 +390,6 @@ export function EmailComposer() {
     setStep(0);
     setDir(1);
     setPurpose("");
-    setMode("ai");
-    setMSubject("");
-    setMBody("");
     setRefs([""]);
     setTargets([]);
     setAttempted(false);
@@ -428,24 +413,7 @@ export function EmailComposer() {
     if (!setupOk || uploading) return;
     const clean = validTargets.map((t) => ({ ...t, company: t.company.trim(), email: t.email.trim() }));
     setTargets(clean);
-    if (manual) {
-      const sender = profile?.name?.trim() || "";
-      setDrafts((prev) =>
-        Object.fromEntries(
-          clean.map((t) => {
-            const vars = { company: t.company, contact: t.contactName.trim() || "there", pain: t.painPoint, sender };
-            const subject = fillTemplate(mSubject, vars);
-            const body = fillTemplate(mBody, vars);
-            const old = prev[t.id];
-            // keep a draft the member already edited by hand
-            if (old?.body && old.tpl !== undefined && old.tpl !== `${old.subject}\n${old.body}`) return [t.id, old];
-            return [t.id, { ...blankDraft("ready"), subject, body, tpl: `${subject}\n${body}` }];
-          }),
-        ),
-      );
-    } else {
-      setDrafts((prev) => Object.fromEntries(clean.map((t) => [t.id, prev[t.id] ?? blankDraft()])));
-    }
+    setDrafts((prev) => Object.fromEntries(clean.map((t) => [t.id, prev[t.id] ?? blankDraft()])));
     void savePains(clean);
     go(1);
   }
@@ -500,12 +468,12 @@ export function EmailComposer() {
               ? "The server took too long (504)."
               : `The draft didn't come back (error ${res.status}).`),
         );
-      patch(t.id, {
-        status: "ready",
-        subject: data.subject ?? "",
-        body: data.body ?? "",
-        summary: data.research?.summary ?? "",
-        sources: data.research?.sources ?? [],
+      const ai = { subject: data.subject ?? "", body: data.body ?? "" };
+      setDrafts((prev) => {
+        const d = prev[t.id] ?? blankDraft();
+        const next = { ...d, status: "ready" as const, summary: data.research?.summary ?? "", sources: data.research?.sources ?? [] };
+        // while the member is writing by hand, the AI draft waits in the other slot
+        return { ...prev, [t.id]: d.mode === "ai" ? { ...next, ...ai } : { ...next, other: ai } };
       });
     } catch (e) {
       patch(t.id, { status: "failed", error: e instanceof Error ? e.message : "Something went wrong." });
@@ -519,7 +487,7 @@ export function EmailComposer() {
     setAiOff(false);
     void savePains(targets);
     const aborted = { current: false };
-    const todo = targets.filter((t) => drafts[t.id]?.status !== "ready" || !drafts[t.id]?.body);
+    const todo = targets.filter((t) => !hasAi(drafts[t.id]));
     await runPool(todo, 3, (t) => draftOne(t, aborted));
     setRunning(false);
   }
@@ -529,7 +497,7 @@ export function EmailComposer() {
   }
 
   const approved = targets.filter((t) => drafts[t.id]?.approved);
-  const readyCount = targets.filter((t) => drafts[t.id]?.status === "ready").length;
+  const readyCount = targets.filter((t) => isReady(drafts[t.id])).length;
 
   const variants = reduce
     ? { enter: { opacity: 0 }, center: { opacity: 1 }, exit: { opacity: 0 } }
@@ -575,12 +543,6 @@ export function EmailComposer() {
         >
           {step === 0 && (
             <SetupStep
-              mode={mode}
-              setMode={setMode}
-              mSubject={mSubject}
-              setMSubject={setMSubject}
-              mBody={mBody}
-              setMBody={setMBody}
               purpose={purpose}
               setPurpose={setPurpose}
               refs={refs}
@@ -607,7 +569,7 @@ export function EmailComposer() {
               aiOff={aiOff}
               running={running}
               started={started}
-              manual={manual}
+              purpose={purpose}
               readyCount={readyCount}
               approvedCount={approved.length}
               onWrite={writeAll}
@@ -628,12 +590,6 @@ export function EmailComposer() {
 // ---------------------------------------------------------------------------
 
 function SetupStep({
-  mode,
-  setMode,
-  mSubject,
-  setMSubject,
-  mBody,
-  setMBody,
   purpose,
   setPurpose,
   refs,
@@ -651,12 +607,6 @@ function SetupStep({
   onRemoveAttachment,
   uploading,
 }: {
-  mode: Mode;
-  setMode: (m: Mode) => void;
-  mSubject: string;
-  setMSubject: (v: string) => void;
-  mBody: string;
-  setMBody: (v: string) => void;
   purpose: string;
   setPurpose: (v: string) => void;
   refs: string[];
@@ -665,7 +615,7 @@ function SetupStep({
   setTargets: React.Dispatch<React.SetStateAction<Target[]>>;
   sponsors: ReturnType<typeof useSponsors>["sponsors"];
   attempted: boolean;
-  errors: { purpose: string; refs: string; subject: string; body: string; targets: string };
+  errors: { purpose: string; refs: string; targets: string };
   onContinue: () => void;
   attachments: Attachment[];
   blob: { enabled: boolean; maxBytes: number } | null;
@@ -674,7 +624,6 @@ function SetupStep({
   onRemoveAttachment: (id: string) => void;
   uploading: boolean;
 }) {
-  const manual = mode === "manual";
   const { items: libraryItems } = useAllTemplates();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [focusIdx, setFocusIdx] = useState(0);
@@ -694,30 +643,8 @@ function SetupStep({
   }
   return (
     <div className="space-y-6">
-      <div
-        role="radiogroup"
-        aria-label="Writing mode"
-        className="grid grid-cols-2 gap-1 rounded-2xl border border-line bg-raised p-1"
-      >
-        {([["ai", "Write with AI", Sparkles], ["manual", "Write it myself", Pencil]] as const).map(([k, label, Icon]) => (
-          <button
-            key={k}
-            type="button"
-            role="radio"
-            aria-checked={mode === k}
-            onClick={() => setMode(k)}
-            className={cn(
-              "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky",
-              mode === k ? "bg-gold text-[#071a33]" : "text-muted hover:text-fg",
-            )}
-          >
-            <Icon className="size-4 shrink-0" aria-hidden /> {label}
-          </button>
-        ))}
-      </div>
-
       <section className="space-y-4 rounded-2xl border border-line bg-raised p-5 sm:p-6">
-        <Field label={manual ? "What's this email for? (optional)" : "What's this email for?"} error={attempted ? errors.purpose : ""} hint="Example: invite them to sponsor our robotics workshop in March.">
+        <Field label="What's this email for?" error={attempted ? errors.purpose : ""} hint="Example: invite them to sponsor our robotics workshop in March.">
           <textarea
             rows={3}
             dir="auto"
@@ -728,16 +655,6 @@ function SetupStep({
         </Field>
       </section>
 
-      {manual ? (
-        <ManualEditor
-          subject={mSubject}
-          body={mBody}
-          onSubject={setMSubject}
-          onBody={setMBody}
-          subjectError={attempted ? errors.subject : ""}
-          bodyError={attempted ? errors.body : ""}
-        />
-      ) : (
       <section className="space-y-4 rounded-2xl border border-line bg-raised p-5 sm:p-6">
         <div>
           <h2 className="font-display text-lg font-bold">Emails that worked before</h2>
@@ -817,7 +734,6 @@ function SetupStep({
         {libraryItems.length > 0 && <p className="text-xs text-muted">The AI also learns from {libraryItems.length} templates in the library.</p>}
         <TemplatePicker open={pickerOpen} onClose={() => setPickerOpen(false)} onPick={pickTemplate} />
       </section>
-      )}
 
       <AttachmentsSection
         attachments={attachments}
@@ -840,81 +756,6 @@ function SetupStep({
         </button>
       </div>
     </div>
-  );
-}
-
-function ManualEditor({
-  subject,
-  body,
-  onSubject,
-  onBody,
-  subjectError,
-  bodyError,
-}: {
-  subject: string;
-  body: string;
-  onSubject: (v: string) => void;
-  onBody: (v: string) => void;
-  subjectError: string;
-  bodyError: string;
-}) {
-  const subjectRef = useRef<HTMLInputElement>(null);
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
-  const last = useRef<"subject" | "body">("body");
-
-  function insert(v: string) {
-    const isSubject = last.current === "subject";
-    const el = isSubject ? subjectRef.current : bodyRef.current;
-    if (!el) return;
-    const at = el.selectionStart ?? el.value.length;
-    const end = el.selectionEnd ?? at;
-    (isSubject ? onSubject : onBody)(el.value.slice(0, at) + v + el.value.slice(end));
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(at + v.length, at + v.length);
-    });
-  }
-
-  return (
-    <section className="space-y-4 rounded-2xl border border-line bg-raised p-5 sm:p-6">
-      <div>
-        <h2 className="font-display text-lg font-bold">Your email</h2>
-        <p className="text-sm text-muted">Variables are filled in for each company.</p>
-      </div>
-      <div role="group" aria-label="Insert a variable" className="flex flex-wrap gap-2">
-        {VARS.map((v) => (
-          <button
-            key={v}
-            type="button"
-            onClick={() => insert(v)}
-            className="inline-flex h-10 items-center rounded-full border border-line bg-bg px-3.5 font-mono text-xs font-semibold text-sky transition-colors duration-150 hover:border-sky focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky"
-          >
-            {v}
-          </button>
-        ))}
-      </div>
-      <Field label="Subject" error={subjectError}>
-        <input
-          ref={subjectRef}
-          dir="auto"
-          value={subject}
-          onFocus={() => (last.current = "subject")}
-          onChange={(e) => onSubject(e.target.value)}
-          className={cn(FIELD, "h-12 text-base")}
-        />
-      </Field>
-      <Field label="Email body" error={bodyError}>
-        <textarea
-          ref={bodyRef}
-          dir="auto"
-          rows={12}
-          value={body}
-          onFocus={() => (last.current = "body")}
-          onChange={(e) => onBody(e.target.value)}
-          className={cn(FIELD, "py-3 text-base leading-relaxed")}
-        />
-      </Field>
-    </section>
   );
 }
 
@@ -1228,7 +1069,7 @@ function DraftsStep({
   aiOff,
   running,
   started,
-  manual,
+  purpose,
   readyCount,
   approvedCount,
   onWrite,
@@ -1242,7 +1083,7 @@ function DraftsStep({
   aiOff: boolean;
   running: boolean;
   started: boolean;
-  manual: boolean;
+  purpose: string;
   readyCount: number;
   approvedCount: number;
   onWrite: () => void;
@@ -1250,23 +1091,21 @@ function DraftsStep({
   onBack: () => void;
   onNext: () => void;
 }) {
-  const pending = targets.some((t) => (drafts[t.id]?.status ?? "waiting") !== "ready" || !drafts[t.id]?.body);
+  const pending = targets.some((t) => !hasAi(drafts[t.id]));
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted">
           {started || readyCount ? `${readyCount} of ${targets.length} ready` : `${targets.length} ${targets.length === 1 ? "company" : "companies"} to write for`}
         </p>
-        {!manual && (
-          <button
-            type="button"
-            onClick={onWrite}
-            disabled={running || !pending}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-gold px-5 font-semibold text-[#071a33] transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Sparkles className="size-4" /> {running ? "Writing drafts…" : "Write drafts"}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={onWrite}
+          disabled={running || !pending}
+          className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-gold px-5 font-semibold text-[#071a33] transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <Sparkles className="size-4" /> {running ? "Writing drafts…" : "Write drafts"}
+        </button>
       </div>
 
       <AnimatePresence>
@@ -1301,7 +1140,7 @@ function DraftsStep({
               draft={drafts[t.id] ?? blankDraft()}
               onChange={(p) => patch(t.id, p)}
               onRewrite={() => onRewrite(t)}
-              manual={manual}
+              purpose={purpose}
             />
           </motion.li>
         ))}
@@ -1389,13 +1228,13 @@ function DraftCard({
   draft,
   onChange,
   onRewrite,
-  manual,
+  purpose,
 }: {
   target: Target;
   draft: Draft;
   onChange: (p: Partial<Draft>) => void;
   onRewrite: () => void;
-  manual: boolean;
+  purpose: string;
 }) {
   const [open, setOpen] = useState(false);
   const [editMode, setEditMode] = useState(false);
@@ -1403,9 +1242,17 @@ function DraftCard({
   const [asking, setAsking] = useState(false);
   const [aiError, setAiError] = useState("");
   const [prev, setPrev] = useState<{ subject: string; body: string } | null>(null);
-  // an empty ready draft (write by hand) opens in edit mode and stays there
-  if (draft.status === "ready" && !draft.body && !editMode) setEditMode(true);
+  const hand = draft.mode === "hand";
+  // an empty ready AI draft (AI unavailable) opens in edit mode and stays there
+  if (!hand && draft.status === "ready" && !draft.body && !editMode) setEditMode(true);
   const editing = editMode;
+
+  function switchMode(next: "ai" | "hand") {
+    if (next === draft.mode) return;
+    setPrev(null);
+    setAiError("");
+    onChange({ mode: next, subject: draft.other.subject, body: draft.other.body, other: { subject: draft.subject, body: draft.body }, approved: false });
+  }
 
   async function askAi() {
     const text = instruction.trim();
@@ -1433,7 +1280,10 @@ function DraftCard({
   }
   const busy = draft.status === "researching";
   const hasResearch = draft.summary || draft.sources.length > 0;
-  const canApprove = draft.status === "ready" && draft.subject.trim() && draft.body.trim();
+  const ready = isReady(draft);
+  const canApprove = ready && draft.subject.trim() && draft.body.trim();
+  const shownStatus: Status = hand ? (ready ? "ready" : "waiting") : draft.status;
+  const statusLabel = hand && !ready ? "To write" : STATUS_LABEL[shownStatus];
 
   return (
     <article className="relative overflow-hidden rounded-2xl border border-line bg-raised p-5 sm:p-6">
@@ -1457,33 +1307,71 @@ function DraftCard({
         <span
           className={cn(
             "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold",
-            draft.status === "ready" && "border-mint/40 text-mint",
-            draft.status === "failed" && "border-coral/40 text-coral",
-            draft.status === "researching" && "border-sky/40 text-sky",
-            draft.status === "waiting" && "border-line text-muted",
+            shownStatus === "ready" && "border-mint/40 text-mint",
+            shownStatus === "failed" && "border-coral/40 text-coral",
+            shownStatus === "researching" && "border-sky/40 text-sky",
+            shownStatus === "waiting" && "border-line text-muted",
           )}
         >
-          {busy && <span className="size-1.5 animate-pulse rounded-full bg-sky" />}
-          {STATUS_LABEL[draft.status]}
+          {shownStatus === "researching" && <span className="size-1.5 animate-pulse rounded-full bg-sky" />}
+          {statusLabel}
         </span>
       </header>
 
-      {draft.status === "failed" && (
+      <div
+        role="radiogroup"
+        aria-label={`How to write the email to ${target.company}`}
+        className="relative mt-4 inline-grid grid-cols-2 gap-1 rounded-xl border border-line bg-bg p-1"
+      >
+        {([["ai", "AI draft"], ["hand", "By hand"]] as const).map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            role="radio"
+            aria-checked={draft.mode === k}
+            onClick={() => switchMode(k)}
+            className={cn(
+              "inline-flex h-9 items-center justify-center rounded-lg px-4 text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky",
+              draft.mode === k ? "bg-gold text-[#071a33]" : "text-muted hover:text-fg",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {hand && (
+        <div className="relative mt-4">
+          <HandEditor
+            id={target.id}
+            sponsorId={target.sponsorId}
+            company={target.company}
+            painPoint={target.painPoint}
+            purpose={purpose}
+            subject={draft.subject}
+            body={draft.body}
+            aiDraft={draft.other.body.trim() ? draft.other : null}
+            aiWriting={busy}
+            onChange={(p) => onChange(p)}
+          />
+        </div>
+      )}
+
+      {!hand && draft.status === "failed" && (
         <div className="relative mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-coral/40 bg-coral/10 p-3 text-sm" role="alert">
           <p className="flex-1">{draft.error || "This draft didn't come back."} Try again, or write it by hand.</p>
           <button type="button" onClick={onRewrite} className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-3 font-semibold hover:bg-fg/5">
             <RefreshCw className="size-4" /> Retry draft
           </button>
           <button type="button" onClick={() => {
-              setEditMode(true);
-              onChange({ status: "ready", error: "" });
+              switchMode("hand");
             }} className="h-10 rounded-lg px-3 font-semibold text-muted hover:text-fg">
             Write by hand
           </button>
         </div>
       )}
 
-      {(draft.status === "ready" || draft.status === "researching") && (
+      {!hand && (draft.status === "ready" || draft.status === "researching") && (
         <div className="relative mt-4 space-y-4">
           {editing ? (
             <>
@@ -1526,7 +1414,7 @@ function DraftCard({
         </div>
       )}
 
-      {draft.status === "researching" && !draft.body && (
+      {!hand && draft.status === "researching" && !draft.body && (
         <div className="relative mt-4">
           <ProgressText company={target.company} />
           <div className="mt-3 space-y-2" aria-hidden>
@@ -1537,11 +1425,11 @@ function DraftCard({
         </div>
       )}
 
-      {draft.status === "waiting" && <p className="relative mt-3 text-sm text-muted">Waiting for Write drafts.</p>}
+      {!hand && draft.status === "waiting" && <p className="relative mt-3 text-sm text-muted">Waiting for Write drafts.</p>}
 
-      {draft.status === "ready" && (
+      {(hand || draft.status === "ready") && (
         <div className="relative mt-4 space-y-4">
-          {hasResearch && (
+          {draft.status === "ready" && hasResearch && (
             <div className="rounded-xl border border-line bg-bg">
               <button
                 type="button"
@@ -1584,7 +1472,7 @@ function DraftCard({
             </div>
           )}
 
-          {draft.body && (
+          {!hand && draft.body && (
             <div className="rounded-xl border border-line bg-bg p-3">
               <label htmlFor={`ask-${target.id}`} className="mb-1.5 block text-xs font-medium text-muted">
                 Ask AI to change it
@@ -1637,7 +1525,7 @@ function DraftCard({
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap gap-2">
-              {draft.body && (
+              {!hand && draft.body && (
                 <button
                   type="button"
                   onClick={() => setEditMode((e) => !e)}
@@ -1648,7 +1536,7 @@ function DraftCard({
                   {editing ? "Done editing" : "Edit"}
                 </button>
               )}
-              {!manual && (
+              {!hand && (
                 <button type="button" onClick={onRewrite} className="inline-flex h-10 items-center gap-2 rounded-xl border border-line px-4 text-sm font-semibold hover:bg-fg/5">
                   <RefreshCw className="size-4" /> Rewrite
                 </button>
