@@ -85,7 +85,7 @@ export function HrMemberPage() {
       >
         {[
           [
-            "Total points",
+            "Points this month",
             m.points.total,
             `${m.points.collect} data · ${m.points.deal} deal · ${m.points.refusal} refusal`,
           ],

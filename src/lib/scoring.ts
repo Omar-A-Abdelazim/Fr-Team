@@ -45,12 +45,29 @@ export function formatScoreBreakdown(p: ScoreParts): string {
 const isDeal = (s: Sponsor) => s.status === "accepted" || s.status === "closed";
 const isReasonedRefusal = (s: Sponsor) => s.status === "refused" && !!s.refusal?.category;
 
-export function scoreOf(s: Sponsor): ScoreParts {
+/**
+ * The current month starts Wednesday 2 Dec 2026, 10:00 Cairo time. Points only count for actions at or after it
+ * (a company logged before then gives no data points, but closing it as a deal afterwards still counts).
+ * To start a new month, change this date.
+ */
+export const MONTH_START = Date.parse("2026-12-02T10:00:00+02:00");
+
+function rawScore(s: Sponsor): ScoreParts {
   const g = GROUP_OF[s.partnerType] ?? "Courses";
   const collect = s.approved ? COLLECT_POINTS[g] : 0;
   const deal = isDeal(s) ? DEAL_POINTS[g] : 0;
   const refusal = isReasonedRefusal(s) ? REFUSAL_POINTS : 0;
   return { collect, deal, refusal, total: collect + deal + refusal };
+}
+
+/** Points this sponsor earned in the current month. */
+export function scoreOf(s: Sponsor): ScoreParts {
+  const p: ScoreParts = { collect: 0, deal: 0, refusal: 0, total: 0 };
+  for (const ev of scoreEvents(s)) {
+    p[ev.kind] += ev.points;
+    p.total += ev.points;
+  }
+  return p;
 }
 
 export function sumScores(list: Sponsor[]): ScoreParts {
@@ -84,7 +101,7 @@ function toMs(v: unknown): number | null {
 
 /** When each kind of point was earned, so points can be counted per week. */
 export function scoreEvents(s: Sponsor): { at: number; kind: keyof Omit<ScoreParts, "total">; points: number }[] {
-  const p = scoreOf(s);
+  const p = rawScore(s);
   const history = ((s as Sponsor & { statusHistory?: HistoryItem[] }).statusHistory ?? []).map((h) => ({
     status: h.status,
     at: toMs(h.at),
@@ -98,7 +115,7 @@ export function scoreEvents(s: Sponsor): { at: number; kind: keyof Omit<ScorePar
   if (p.collect) out.push({ at: created, kind: "collect", points: p.collect });
   if (p.deal) out.push({ at: lastAt(["accepted", "closed"]), kind: "deal", points: p.deal });
   if (p.refusal) out.push({ at: lastAt(["refused"]), kind: "refusal", points: p.refusal });
-  return out;
+  return out.filter((e) => e.at >= MONTH_START);
 }
 
 const CAIRO_TZ = "Africa/Cairo";

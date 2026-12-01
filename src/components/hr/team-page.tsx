@@ -83,7 +83,7 @@ export function HrTeamPage() {
         <div>
           <h1 className="font-display text-3xl font-bold">Team stats</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted">
-            Points and counts for every FR member. Company names and contact details stay with the FR team.
+            Points and counts for every FR member since the month started (Wed 2 Dec, 10:00). Company names and contact details stay with the FR team.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -107,9 +107,9 @@ export function HrTeamPage() {
           <section aria-label="Team totals" className="grid grid-cols-2 gap-3 md:grid-cols-5">
             {[
               ["Members", rows.length],
-              ["Total points", team.points],
+              ["Points this month", team.points],
               ["Points this week", team.week],
-              ["Companies logged", team.logged],
+              ["Logged this month", team.logged],
               ["Deals closed", team.deals],
             ].map(([label, value]) => (
               <div key={label} className="rounded-2xl border border-line bg-raised p-4">

@@ -1,4 +1,4 @@
-import { isRanked, sumScores, type ScoreParts } from "@/lib/scoring";
+import { MONTH_START, isRanked, sumScores, type ScoreParts } from "@/lib/scoring";
 import type { Member, RefusalCategory, Sponsor, SponsorStatus } from "@/types";
 
 export type Range = "week" | "month" | "all";
@@ -14,6 +14,8 @@ const DAY = 86_400_000;
 /** Filters by updatedAt, relative to the most recent activity in the data set. */
 export function filterByRange(sponsors: Sponsor[], range: Range): Sponsor[] {
   if (range === "all" || sponsors.length === 0) return sponsors;
+  // "This month" is the FR month, which starts at MONTH_START.
+  if (range === "month") return sponsors.filter((s) => new Date(s.updatedAt).getTime() >= MONTH_START);
   const anchor = Math.max(...sponsors.map((s) => new Date(s.updatedAt).getTime()));
   const span = range === "week" ? 7 * DAY : 30 * DAY;
   return sponsors.filter((s) => anchor - new Date(s.updatedAt).getTime() <= span);

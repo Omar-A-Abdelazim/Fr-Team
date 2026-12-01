@@ -91,7 +91,7 @@ export function RatingsPage() {
 
   async function copyAsText() {
     if (rows.length === 0) return;
-    const heading = mode === "all" ? "FR Hub Ratings — All time" : `FR Hub Weekly Ratings (${rangeLabel})`;
+    const heading = mode === "all" ? "FR Hub Ratings — This month" : `FR Hub Weekly Ratings (${rangeLabel})`;
     const lines = rows.map((r, i) => {
       const bonus = r.bonus ? " (5 + 1 bonus)" : "";
       return `${i + 1}. ${r.member.name} — ${r.points.total} pts (${r.points.collect} data, ${r.points.deal} deal, ${r.points.refusal} refusal) — ${fmtStars(r.stars)} / 5${bonus}`;
@@ -171,7 +171,7 @@ export function RatingsPage() {
             </div>
           </div>
         ) : (
-          <p className="px-2 text-sm font-semibold">All time totals</p>
+          <p className="px-2 text-sm font-semibold">This month so far</p>
         )}
 
         <button
@@ -183,7 +183,7 @@ export function RatingsPage() {
             mode === "all" ? "border-transparent bg-gold text-[#071a33]" : "border-line text-muted hover:text-fg",
           )}
         >
-          All time
+          This month
         </button>
       </div>
 

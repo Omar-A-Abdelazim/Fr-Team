@@ -1,6 +1,6 @@
 import { FB_PROJECT } from "@/lib/server/auth";
 import { fieldsOf, fromFs, type FsValue } from "@/lib/server/gcp";
-import { GROUP_OF, PARTNER_GROUPS, isRanked, scoreEvents, scoreOf, weekRange, type PointGroup } from "@/lib/scoring";
+import { GROUP_OF, MONTH_START, PARTNER_GROUPS, isRanked, scoreEvents, scoreOf, weekRange, type PointGroup } from "@/lib/scoring";
 import type { HrMemberStats, HrWeek } from "@/lib/hr";
 import type { Member, Sponsor } from "@/types";
 
@@ -80,18 +80,24 @@ export async function buildHrStats(token: string, now = Date.now()) {
     const s = raw as unknown as Sponsor;
     const g: PointGroup = GROUP_OF[s.partnerType] ?? "Courses";
     const sc = scoreOf(s);
-    m.logged++;
-    if (!s.approved) m.waiting++;
-    if (s.status && s.status !== "not_contacted") m.contacted++;
-    m.groups[g].logged++;
+    // Everything counts for the current FR month only (from MONTH_START).
+    const evs = scoreEvents(s);
+    const newThisMonth = ms(s.createdAt) >= MONTH_START;
+    const movedThisMonth = ms(s.updatedAt) >= MONTH_START;
+    if (newThisMonth) {
+      m.logged++;
+      m.groups[g].logged++;
+      if (!s.approved) m.waiting++;
+    }
+    if (movedThisMonth && s.status && s.status !== "not_contacted") m.contacted++;
     m.groups[g].points += sc.total;
-    if (s.status === "accepted" || s.status === "closed") m.groups[g].deals++;
-    if (s.status === "refused") m.groups[g].refused++;
+    if (evs.some((e) => e.kind === "deal")) m.groups[g].deals++;
+    if (s.status === "refused" && movedThisMonth) m.groups[g].refused++;
     m.points.collect += sc.collect;
     m.points.deal += sc.deal;
     m.points.refusal += sc.refusal;
     m.points.total += sc.total;
-    for (const ev of scoreEvents(s)) {
+    for (const ev of evs) {
       const i = ranges.findIndex(([a, b]) => ev.at >= a && ev.at < b);
       if (i < 0) continue;
       m.weekly[i][ev.kind] += ev.points;
@@ -104,15 +110,16 @@ export async function buildHrStats(token: string, now = Date.now()) {
   for (const l of logs) {
     const m = members.get(String(l.senderId ?? ""));
     if (!m) continue;
+    touch(m, ms(l.sentAt));
+    if (ms(l.sentAt) < MONTH_START) continue;
     m.emails.sent++;
     const r = String(l.reply ?? "waiting");
     if (r !== "waiting") m.emails.replied++;
     if (r === "accepted") m.emails.accepted++;
     if (r === "refused") m.emails.refused++;
-    touch(m, ms(l.sentAt));
   }
 
-  return { updatedAt: new Date(now).toISOString(), weeks, members: [...members.values()] };
+  return { updatedAt: new Date(now).toISOString(), monthStart: new Date(MONTH_START).toISOString(), weeks, members: [...members.values()] };
 }
 
 /** Rebuilds and saves hrStats/summary. */
