@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/firebase/auth-context";
 import { PendingScreen } from "@/components/app/pending-screen";
+import { canViewHr } from "@/lib/hr";
 
 function Loader() {
   return (
@@ -36,7 +37,7 @@ export function AuthGate({ children, admin = false, hr = false }: { children: Re
   const router = useRouter();
   const role = profile?.role;
   // HR accounts live in /hr only; /hr is open to HR and admins.
-  const wrongArea = hr ? role !== "hr" && role !== "admin" : role === "hr" || (admin && role !== "admin");
+  const wrongArea = hr ? !canViewHr(profile) : role === "hr" || (admin && role !== "admin");
   const ready = !!profile && profile.approved !== false && !profile.rejected;
   const blocked = !loading && (!user || !profile || (ready && wrongArea));
 
@@ -46,8 +47,8 @@ export function AuthGate({ children, admin = false, hr = false }: { children: Re
     else if (ready && wrongArea) {
       if (role === "hr") router.replace("/hr");
       else {
-        toast.error(hr ? "HR and admins only" : "Admins only", { description: "Ask the FR Head for access." });
-        router.replace("/app");
+        toast.error(hr ? "HR view isn't open for your account" : "Admins only", { description: "Ask the FR Head for access." });
+        router.replace(hr && role === "admin" ? "/admin" : "/app");
       }
     }
   }, [loading, user, profile, ready, wrongArea, role, hr, router]);

@@ -29,6 +29,22 @@ export type HrNote = { id: string; memberId: string; text: string; authorId: str
 
 export const INACTIVE_DAYS = 7;
 
+/** Admins who can open the HR view. Keep in sync with hrViewer() in firestore.rules. */
+export const HR_VIEW_ADMINS = [
+  "omarahmedabdelazim2005@gmail.com",
+  "basmala.a.attia@gmail.com",
+  "shahdelhosiny21@gmail.com",
+  "saraata002@gmail.com",
+  "nadaalsaied21@gmail.com",
+];
+
+/** HR accounts, plus the listed admins. */
+export function canViewHr(p?: { role?: string; email?: string | null } | null) {
+  if (!p) return false;
+  if (p.role === "hr") return true;
+  return p.role === "admin" && HR_VIEW_ADMINS.includes((p.email ?? "").trim().toLowerCase());
+}
+
 export function daysSince(iso: string, now: number) {
   const t = Date.parse(iso);
   return t ? Math.floor((now - t) / 86_400_000) : Infinity;

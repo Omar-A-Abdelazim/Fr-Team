@@ -135,7 +135,7 @@ export function HrMemberPage() {
 
       <section aria-labelledby="notes-h" className="rounded-3xl border border-line bg-raised p-5">
         <h2 id="notes-h" className="font-display text-lg font-semibold">HR notes</h2>
-        <p className="mt-1 text-sm text-muted">Only HR and admins can see these. {m.name.split(" ")[0]} can&apos;t.</p>
+        <p className="mt-1 text-sm text-muted">Only HR and the admins with HR view can see these. {m.name.split(" ")[0]} can&apos;t.</p>
         <label htmlFor="note" className="mt-4 block text-sm font-medium">Add a note</label>
         <textarea
           id="note"

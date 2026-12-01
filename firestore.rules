@@ -17,6 +17,11 @@ service cloud.firestore {
     // HR accounts see team stats only: no sponsors, emails, templates or settings.
     function isHR() { return isApproved() && me().role == "hr"; }
     function isTeam() { return isApproved() && me().role != "hr"; }
+    // Who can open the HR view: HR accounts and these admins. Keep in sync with HR_VIEW_ADMINS in src/lib/hr.ts.
+    function hrViewer() {
+      return isHR() || (isAdmin() && request.auth.token.email_verified == true
+        && request.auth.token.email in ["omarahmedabdelazim2005@gmail.com", "basmala.a.attia@gmail.com", "shahdelhosiny21@gmail.com", "saraata002@gmail.com", "nadaalsaied21@gmail.com"]);
+    }
     function changes(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasAny(keys); }
 
     match /users/{uid} {
@@ -94,21 +99,21 @@ service cloud.firestore {
 
     // Counts and points per member, built by the server (service account). No company details inside.
     match /hrStats/{doc} {
-      allow read: if isHR() || isAdmin();
+      allow read: if hrViewer();
       allow write: if false;
     }
 
     // Private notes about members, seen only by HR and admins.
     match /hrNotes/{id} {
-      allow read: if isHR() || isAdmin();
-      allow create: if (isHR() || isAdmin())
+      allow read: if hrViewer();
+      allow create: if hrViewer()
         && request.resource.data.authorId == request.auth.uid
         && request.resource.data.memberId is string
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 2000;
       allow update: if false;
-      allow delete: if (isHR() && resource.data.authorId == request.auth.uid) || isAdmin();
+      allow delete: if hrViewer() && (resource.data.authorId == request.auth.uid || isAdmin());
     }
   }
 }

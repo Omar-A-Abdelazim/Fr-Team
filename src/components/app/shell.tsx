@@ -12,6 +12,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
 import { ProfileDialog } from "@/components/app/profile-dialog";
 import { Ambient } from "@/components/fx/ambient";
+import { canViewHr } from "@/lib/hr";
 
 const MotionLink = motion.create(Link);
 
@@ -129,7 +130,9 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
           </ul>
           {isAdmin && (
             <div className="mt-6 space-y-1">
-              {(variant === "admin" ? [["/app", "Switch to member view"], ["/hr", "Open HR view"]] : [["/admin", "Switch to admin view"]]).map(([href, label]) => (
+              {(variant === "admin"
+                ? [["/app", "Switch to member view"], ...(canViewHr(profile) ? [["/hr", "Open HR view"]] : [])]
+                : [["/admin", "Switch to admin view"]]).map(([href, label]) => (
                 <Link
                   key={href}
                   href={href}
