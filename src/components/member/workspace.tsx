@@ -154,7 +154,7 @@ export function Workspace() {
                 key={f.key}
                 onClick={() => setFilter(f.key)}
                 className={cn(
-                  "relative shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
+                  "relative isolate shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
                   filter === f.key ? "text-[#071a33]" : "text-muted hover:text-fg",
                 )}
               >

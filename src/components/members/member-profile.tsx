@@ -22,13 +22,15 @@ import { adminDeleteSponsor, adminUpdateSponsor, useMembers, useMyEmails, useSpo
 import { formatScoreBreakdown, scoreOf, sumScores, typeLabel } from "@/lib/scoring";
 import type { Sponsor, SponsorStatus } from "@/types";
 import { cn } from "@/lib/utils";
+import { canViewHr } from "@/lib/hr";
+import { HrNotes } from "@/components/hr/notes";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 const WAITING: SponsorStatus[] = ["not_contacted", "contacted", "no_reply", "replied", "follow_up"];
 const AGREED: SponsorStatus[] = ["accepted", "closed"];
 
-type Tab = "sponsors" | "emails" | "refusals";
-const TABS: { key: Tab; label: string }[] = [
+type Tab = "sponsors" | "emails" | "refusals" | "notes";
+const BASE_TABS: { key: Tab; label: string }[] = [
   { key: "sponsors", label: "Sponsors" },
   { key: "emails", label: "Emails" },
   { key: "refusals", label: "Refusals" },
@@ -68,6 +70,7 @@ export function MemberProfile() {
   const reduce = useReducedMotion();
   const { profile } = useAuth();
   const members = useMembers();
+  const TABS = canViewHr(profile) ? [...BASE_TABS, { key: "notes" as Tab, label: "HR notes" }] : BASE_TABS;
   const { sponsors, loading } = useSponsors();
   const { emails: rawEmails } = useMyEmails(uid);
   const emails = useMemo(() => linkEmails(rawEmails, sponsors), [rawEmails, sponsors]);
@@ -169,7 +172,7 @@ export function MemberProfile() {
               document.getElementById(`tab-${next}`)?.focus();
             }}
             className={cn(
-              "relative inline-flex h-10 items-center rounded-full px-4 text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky",
+              "relative isolate inline-flex h-10 items-center rounded-full px-4 text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky",
               tab === t.key ? "text-[#071a33]" : "text-muted hover:text-fg",
             )}
           >
@@ -200,7 +203,7 @@ export function MemberProfile() {
                     aria-pressed={group === g.key}
                     onClick={() => setGroup(g.key)}
                     className={cn(
-                      "relative inline-flex h-10 shrink-0 items-center rounded-full px-4 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky",
+                      "relative isolate inline-flex h-10 shrink-0 items-center rounded-full px-4 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky",
                       group === g.key ? "text-[#071a33]" : "text-muted hover:text-fg",
                     )}
                   >
@@ -300,6 +303,8 @@ export function MemberProfile() {
             ) : (
               <EmailsTable readOnly ownerId={uid} emails={emails} sponsors={sponsors} onOpen={(r) => setOpenId(r.key)} />
             ))}
+
+          {tab === "notes" && canViewHr(profile) && member && <HrNotes memberId={uid} memberName={member.name} />}
 
           {tab === "refusals" && (
             <div className="space-y-6">

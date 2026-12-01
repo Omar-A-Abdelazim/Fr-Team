@@ -100,7 +100,7 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
           <Logo />
         </Link>
 
-        <nav className="hidden lg:mt-10 lg:block">
+        <nav className="hidden lg:-mx-2 lg:mt-10 lg:block lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:px-2 lg:pb-4">
           <ul className="space-y-1">
             {nav.map((item) => {
               const active = pathname === item.href || (item.href === "/hr" && pathname.startsWith("/hr/members"));
@@ -145,7 +145,7 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
           )}
         </nav>
 
-        <div className="flex items-center gap-2 lg:mt-auto lg:justify-between lg:rounded-2xl lg:border lg:border-line lg:p-3">
+        <div className="flex items-center gap-2 lg:mt-3 lg:shrink-0 lg:justify-between lg:rounded-2xl lg:border lg:border-line lg:p-3">
           <button
             type="button"
             onClick={() => setProfileOpen(true)}
