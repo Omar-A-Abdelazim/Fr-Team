@@ -46,11 +46,11 @@ const isDeal = (s: Sponsor) => s.status === "accepted" || s.status === "closed";
 const isReasonedRefusal = (s: Sponsor) => s.status === "refused" && !!s.refusal?.category;
 
 /**
- * The current month starts Wednesday 2 Dec 2026, 10:00 Cairo time. Points only count for actions at or after it
+ * The current month starts Wednesday 2 Dec 2026, 22:00 (10 PM) Cairo time. Points only count for actions at or after it
  * (a company logged before then gives no data points, but closing it as a deal afterwards still counts).
  * To start a new month, change this date.
  */
-export const MONTH_START = Date.parse("2026-12-02T10:00:00+02:00");
+export const MONTH_START = Date.parse("2026-12-02T22:00:00+02:00");
 
 function rawScore(s: Sponsor): ScoreParts {
   const g = GROUP_OF[s.partnerType] ?? "Courses";

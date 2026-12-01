@@ -20,7 +20,7 @@ export function Leaderboard() {
       <header className="space-y-3">
         <div>
           <h1 className="font-display text-3xl font-bold">Leaderboard</h1>
-          <p className="mt-1 text-muted">Points this month (from Wed 2 Dec, 10:00): logged data, closed deals, and reasoned refusals.</p>
+          <p className="mt-1 text-muted">Points this month (from Wed 2 Dec, 10 PM): logged data, closed deals, and reasoned refusals.</p>
         </div>
         <div className="grid gap-2 rounded-2xl border border-line bg-raised p-4 text-xs text-muted sm:grid-cols-3">
           <div>
