@@ -205,7 +205,7 @@ export function ApprovalQueue({ sponsors, limit = 5 }: { sponsors: Sponsor[]; li
       )}
 
       <DuplicateCompareDialog
-        key={comparing?.id ?? "closed"}
+        key={comparing ? `compare-${comparing.id}` : "compare-closed"}
         open={!!comparing}
         title="Possible duplicate review"
         subtitle={
@@ -236,7 +236,7 @@ export function ApprovalQueue({ sponsors, limit = 5 }: { sponsors: Sponsor[]; li
       />
 
       <EditSponsor
-        key={editing?.id ?? "closed"}
+        key={editing ? `edit-${editing.id}` : "edit-closed"}
         sponsor={editing}
         onClose={() => setEditing(null)}
         onSave={async (patch) => {

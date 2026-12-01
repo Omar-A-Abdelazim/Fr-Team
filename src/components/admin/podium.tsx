@@ -7,9 +7,9 @@ import { Avatar } from "./avatar";
 import type { TeamRow } from "./stats";
 
 const SLOTS = [
-  { rank: 2, h: 110, delay: 0.25, tone: "bg-sky/25" },
-  { rank: 1, h: 160, delay: 0.1, tone: "bg-gold/30" },
-  { rank: 3, h: 80, delay: 0.4, tone: "bg-amber/25" },
+  { rank: 2, h: 110, delay: 0.25, tone: "border-t-2 border-sky/70 bg-gradient-to-b from-sky/35 to-sky/[0.03]" },
+  { rank: 1, h: 160, delay: 0.1, tone: "border-t-2 border-gold bg-gradient-to-b from-gold/40 to-gold/[0.04]" },
+  { rank: 3, h: 80, delay: 0.4, tone: "border-t-2 border-amber/70 bg-gradient-to-b from-amber/35 to-amber/[0.03]" },
 ];
 
 export function Podium({ team }: { team: TeamRow[] }) {
@@ -49,7 +49,7 @@ export function Podium({ team }: { team: TeamRow[] }) {
                 className={`flex w-full origin-bottom items-start justify-center rounded-t-2xl pt-3 ${slot.tone}`}
                 style={{
                   height: `clamp(${Math.round(slot.h * 0.65)}px, ${(slot.h / 10).toFixed(1)}vw, ${slot.h}px)`,
-                  ...(first ? { boxShadow: "0 0 40px 2px color-mix(in srgb, var(--gold) 45%, transparent)" } : {}),
+                  ...(first ? { boxShadow: "0 -12px 40px -8px color-mix(in srgb, var(--gold) 45%, transparent)" } : {}),
                 }}
               >
                 <div className="text-center" title={formatScoreBreakdown(row.score)}>

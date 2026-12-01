@@ -14,7 +14,7 @@ import type { Member, Sponsor } from "@/types";
 import { cn } from "@/lib/utils";
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky";
-const TH = "border-b border-r border-line px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted last:border-r-0";
+const TH = "border-b border-r border-line px-3 py-2.5 text-left text-xs font-semibold text-muted last:border-r-0";
 const TD = "h-12 border-b border-r border-line px-3 align-middle last:border-r-0";
 
 export type RowHandlers = {

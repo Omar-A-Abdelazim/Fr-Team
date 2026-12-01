@@ -2,7 +2,7 @@
 
 import confetti from "canvas-confetti";
 import { AnimatePresence, motion } from "framer-motion";
-import { BadgeCheck, Globe, Plus, Search } from "lucide-react";
+import { BadgeCheck, Globe, Plus, Search, ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/shell";
@@ -225,7 +225,7 @@ export function Workspace() {
                         <select
                           value={s.status}
                           onChange={(e) => changeStatus(s, e.target.value as SponsorStatus)}
-                          className="cursor-pointer appearance-none rounded-full py-1 pl-3 pr-7 text-xs font-semibold outline-none"
+                          className="h-8 cursor-pointer appearance-none rounded-full pl-3 pr-7 text-xs font-semibold outline-none transition-[filter] duration-150 hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky"
                           style={{ background: meta.color, color: meta.ink }}
                         >
                           {STATUSES.map((st) => (
@@ -234,9 +234,7 @@ export function Workspace() {
                             </option>
                           ))}
                         </select>
-                        <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px]" style={{ color: meta.ink }}>
-                          ▼
-                        </span>
+                        <ChevronDown aria-hidden className="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2" style={{ color: meta.ink }} />
                       </label>
                     ) : (
                       <StatusBadge {...meta} />

@@ -72,7 +72,7 @@ function EntryColumn({
   if (!entry) {
     return (
       <div className="flex flex-col justify-center rounded-2xl border border-dashed border-line bg-bg/60 p-5 text-center">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">{heading}</p>
+        <p className="text-xs font-semibold text-muted">{heading}</p>
         <p className="mt-2 font-medium">Original entry was removed</p>
         <p className="mt-1 text-xs text-muted">The sponsor this matched against no longer exists in the database.</p>
       </div>
@@ -90,7 +90,7 @@ function EntryColumn({
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted">{heading}</span>
+        <span className="text-xs font-semibold text-muted">{heading}</span>
         <StatusBadge label={meta.label} color={meta.color} ink={meta.ink} />
       </div>
 

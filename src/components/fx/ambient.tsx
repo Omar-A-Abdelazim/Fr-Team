@@ -18,16 +18,16 @@ type Item = {
 
 const ITEMS: Item[] = [
   { el: <Coin size={40} />, left: "6%", top: "14%", depth: 36, bob: 18, spin: 40, dur: 9, opacity: 0.48 },
-  { el: <Envelope size={46} />, left: "88%", top: "10%", depth: 26, bob: 14, spin: -10, dur: 7, opacity: 0.45, hideSm: true },
+  { el: <Envelope size={46} />, left: "95%", top: "18%", depth: 26, bob: 14, spin: -10, dur: 7, opacity: 0.45, hideSm: true },
   { el: <Rings size={48} />, left: "92%", top: "58%", depth: 44, bob: 20, spin: 12, dur: 11, opacity: 0.42 },
   { el: <Bars size={36} />, left: "4%", top: "66%", depth: 30, bob: 16, spin: -8, dur: 10, opacity: 0.45, hideSm: true },
-  { el: <Arrow size={32} />, left: "46%", top: "8%", depth: 20, bob: 22, spin: 0, dur: 6, opacity: 0.48, hideSm: true },
-  { el: <Coin size={24} />, left: "72%", top: "86%", depth: 52, bob: 12, spin: -60, dur: 8, opacity: 0.48 },
+  { el: <Arrow size={32} />, left: "97%", top: "4%", depth: 20, bob: 22, spin: 0, dur: 6, opacity: 0.48, hideSm: true },
+  { el: <Coin size={24} />, left: "88%", top: "94%", depth: 52, bob: 12, spin: -60, dur: 8, opacity: 0.48 },
   { el: <Spark size={22} color="var(--gold)" />, left: "20%", top: "88%", depth: 24, bob: 10, spin: 90, dur: 7, opacity: 0.5 },
-  { el: <Spark size={24} />, left: "80%", top: "34%", depth: 34, bob: 12, spin: -90, dur: 9, opacity: 0.48, hideSm: true },
+  { el: <Spark size={24} />, left: "98%", top: "40%", depth: 34, bob: 12, spin: -90, dur: 9, opacity: 0.48, hideSm: true },
   { el: <Envelope size={30} />, left: "30%", top: "94%", depth: 40, bob: 12, spin: 10, dur: 12, opacity: 0.35 },
   { el: <Rings size={30} />, left: "14%", top: "38%", depth: 28, bob: 14, spin: -14, dur: 13, opacity: 0.32, hideSm: true },
-  { el: <Spark size={20} color="var(--mint)" />, left: "60%", top: "62%", depth: 46, bob: 10, spin: 120, dur: 14, opacity: 0.4, hideSm: true },
+  { el: <Spark size={20} color="var(--mint)" />, left: "1%", top: "52%", depth: 46, bob: 10, spin: 120, dur: 14, opacity: 0.4, hideSm: true },
   { el: <Bars size={28} />, left: "96%", top: "86%", depth: 32, bob: 14, spin: 8, dur: 10, opacity: 0.35 },
 ];
 
@@ -41,7 +41,7 @@ function Floater({ f, mx, my, reduce }: { f: Item; mx: MotionValue<number>; my: 
   const x = useTransform(mx, (v) => v * f.depth);
   const y = useTransform(my, (v) => v * f.depth);
   return (
-    <motion.div className={`absolute ${f.hideSm ? "hidden md:block" : ""}`} style={{ left: f.left, top: f.top, x, y, opacity: f.opacity }}>
+    <motion.div className="absolute hidden lg:block" style={{ left: f.left, top: f.top, x, y, opacity: f.opacity }}>
       <motion.div
         animate={reduce ? undefined : { y: [0, -f.bob, 0], rotate: [0, f.spin / 2, f.spin] }}
         transition={{ duration: f.dur, repeat: Infinity, repeatType: "mirror", ease: "easeInOut" }}

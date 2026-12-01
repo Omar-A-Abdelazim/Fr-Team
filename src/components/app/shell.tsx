@@ -39,10 +39,10 @@ function NavIcon({ icon: Icon, active, reduce }: { icon: LucideIcon; active: boo
 
 function UserAvatar({ photoURL, color, name, missing, size }: { photoURL?: string | null; color?: string | null; name: string; missing: boolean; size: number }) {
   return (
-    <span className="relative shrink-0" style={{ width: size, height: size }}>
+    <span className="relative block shrink-0" style={{ width: size, height: size }}>
       {photoURL ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={photoURL} alt="" className="size-full rounded-full" referrerPolicy="no-referrer" />
+        <img src={photoURL} alt="" className="size-full rounded-full object-cover" referrerPolicy="no-referrer" />
       ) : (
         <span
           className="grid size-full place-items-center rounded-full font-display font-bold text-[#071a33]"
@@ -183,7 +183,13 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
       </aside>
 
       {/* mobile bottom nav */}
-      <nav className="fixed inset-x-3 bottom-3 z-40 flex justify-around overflow-x-auto gap-0.5 rounded-2xl border border-line bg-raised/95 p-1.5 backdrop-blur lg:hidden">
+      <nav
+        aria-label="Main"
+        className={cn(
+          "fixed inset-x-3 bottom-3 z-40 flex gap-0.5 overflow-x-auto overscroll-x-contain rounded-2xl border border-line bg-raised/95 p-1.5 shadow-[0_8px_30px_rgb(0_0_0/0.25)] backdrop-blur [scrollbar-width:none] lg:hidden",
+          nav.length > 5 ? "justify-start" : "justify-around",
+        )}
+      >
         {nav.map((item) => {
           const active = pathname === item.href;
           return (
@@ -191,8 +197,9 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
               key={item.href}
               href={item.href}
               className={cn(
-                "flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] sm:text-[11px]",
-                active ? "bg-blue/15 text-fg" : "text-muted",
+                "flex flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] transition-colors duration-150",
+                nav.length > 5 ? "w-[4.75rem] flex-none" : "min-w-0 flex-1",
+                active ? "bg-blue/15 text-fg" : "text-muted active:bg-fg/5",
               )}
             >
               <item.icon className="size-5 shrink-0" aria-hidden />
@@ -210,7 +217,15 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
         transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
         className="relative z-[1] min-w-0 px-4 pb-28 pt-6 sm:px-8 lg:pb-12 lg:pt-10"
       >
-        {children}
+        {/* a short fade when moving between pages, so route changes read as one motion */}
+        <motion.div
+          key={pathname}
+          initial={reduce ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+        >
+          {children}
+        </motion.div>
       </motion.main>
     </div>
   );

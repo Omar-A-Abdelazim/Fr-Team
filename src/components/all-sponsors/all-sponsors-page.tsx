@@ -81,7 +81,7 @@ function Chevron() {
 function Select({ label, value, onChange, children }: { label: string; value: string; onChange: (v: string) => void; children: React.ReactNode }) {
   return (
     <label className="relative block min-w-0">
-      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted">{label}</span>
+      <span className="mb-1 block text-xs font-semibold text-muted">{label}</span>
       <span className="relative block">
         <select value={value} onChange={(e) => onChange(e.target.value)} className={SELECT}>
           {children}
@@ -244,7 +244,7 @@ export function AllSponsorsPage() {
       <section aria-label="Filters" className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.6fr)_repeat(4,minmax(0,1fr))]">
           <label className="relative block min-w-0 sm:col-span-2 lg:col-span-1">
-            <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted">Search</span>
+            <span className="mb-1 block text-xs font-semibold text-muted">Search</span>
             <span className="relative block">
               <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
               <input

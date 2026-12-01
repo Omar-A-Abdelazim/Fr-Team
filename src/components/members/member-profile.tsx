@@ -46,7 +46,7 @@ const GROUPS: { key: Group; label: string }[] = [
 const inGroup = (s: Sponsor, g: Group) =>
   g === "all" || (g === "waiting" && WAITING.includes(s.status)) || (g === "agreed" && AGREED.includes(s.status)) || (g === "refused" && s.status === "refused");
 
-const TH = "border-b border-r border-line px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted last:border-r-0";
+const TH = "border-b border-r border-line px-3 py-2.5 text-left text-xs font-semibold text-muted last:border-r-0";
 const TD = "h-11 border-b border-r border-line px-3 align-middle last:border-r-0";
 
 function Tile({ label, value, color, title }: { label: string; value: number; color: string; title?: string }) {

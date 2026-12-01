@@ -31,7 +31,7 @@ export function TypeAvatar({ name, type, size = "md" }: { name: string; type?: P
   );
 }
 
-const BADGE = "inline-flex h-8 items-center gap-2 rounded-full border px-3 text-xs font-semibold";
+const BADGE = "inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3 text-xs font-semibold";
 
 /** Read-only status badge. */
 export function StatusPill({ reply }: { reply: EmailReply }) {

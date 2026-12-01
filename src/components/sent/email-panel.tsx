@@ -87,7 +87,7 @@ function ContactRow({ icon: Icon, label, value, link, external, copy }: { icon: 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-2.5">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">{title}</h3>
+      <h3 className="text-xs font-semibold text-muted">{title}</h3>
       {children}
     </section>
   );

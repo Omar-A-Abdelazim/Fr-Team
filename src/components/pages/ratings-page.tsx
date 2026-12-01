@@ -198,7 +198,7 @@ export function RatingsPage() {
           <div className="hidden overflow-x-auto rounded-3xl border border-line bg-raised md:block">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-line text-left text-xs font-semibold uppercase tracking-wide text-muted">
+                <tr className="border-b border-line text-left text-xs font-semibold text-muted">
                   <th className="px-5 py-3.5">#</th>
                   <th className="px-4 py-3.5">Member</th>
                   <th className="px-4 py-3.5 text-right">Data pts</th>

@@ -289,7 +289,7 @@ export function AccountsPage() {
           <p className="px-5 py-8 text-center text-sm text-muted">No approved accounts yet.</p>
         ) : (
           <>
-            <div className="hidden grid-cols-[minmax(0,2fr)_9rem_6rem_9rem] items-center gap-4 border-b border-line px-5 py-2 text-xs font-medium uppercase tracking-wide text-muted md:grid">
+            <div className="hidden grid-cols-[minmax(0,2fr)_9rem_6rem_9rem] items-center gap-4 border-b border-line px-5 py-2 text-xs font-medium text-muted md:grid">
               <span>Person</span>
               <span>Role</span>
               <span>Sponsors</span>
