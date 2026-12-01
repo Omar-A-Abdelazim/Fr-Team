@@ -3,6 +3,7 @@ import { FB_PROJECT, json } from "@/lib/server/auth";
 import { fieldsOf, fromFs, serviceAccountReady, serviceToken, type FsValue } from "@/lib/server/gcp";
 import { blobUrlOk, cairoDay, mailReady, sendFromTeamGmail } from "@/lib/server/mailer";
 import { analyzeCompany, briefFields } from "@/lib/server/analyze";
+import { saveHrStats } from "@/lib/server/hr-stats";
 
 // Called every few minutes by an outside cron (cron-job.org) with ?key=CRON_SECRET.
 // Sends scheduled emails whose time has come, logs them like normal sends, and marks the sponsor contacted.
@@ -199,8 +200,11 @@ export async function GET(req: Request) {
     results.push({ id, ok: true });
   }
 
+  // Keep the HR summary (counts and points only) up to date.
+  const hr = await saveHrStats(token).then(() => true).catch(() => false);
+
   // Use the rest of the run to prepare company research for future emails.
   const analyzed = await backfillBriefs(token, runStarted + 270_000).catch(() => 0);
 
-  return json({ checked: due.length, sent: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok), analyzed });
+  return json({ checked: due.length, sent: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok), analyzed, hr });
 }

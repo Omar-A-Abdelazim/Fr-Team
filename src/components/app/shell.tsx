@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/firebase/auth-context";
 import { useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
-import { Inbox, LibraryBig, UserCheck, BarChart3, Building2, CheckCheck, LogOut, Mail, Sparkles, Star, Trophy } from "lucide-react";
+import { Inbox, LibraryBig, UserCheck, BarChart3, Building2, CheckCheck, LogOut, Mail, Sparkles, Star, Trophy, Users } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
@@ -73,13 +73,19 @@ const ADMIN_NAV = [
   { href: "/admin/templates", label: "Templates", icon: LibraryBig },
 ];
 
-export function Shell({ children, variant }: { children: React.ReactNode; variant: "member" | "admin" }) {
+const HR_NAV = [
+  { href: "/hr", label: "Team stats", icon: Users },
+  { href: "/hr/ratings", label: "Weekly ratings", icon: Star },
+];
+
+export function Shell({ children, variant }: { children: React.ReactNode; variant: "member" | "admin" | "hr" }) {
   const pathname = usePathname();
   const router = useRouter();
   const { profile, signOut } = useAuth();
   const isAdmin = profile?.role === "admin";
   const name = profile?.name ?? "";
-  const nav = variant === "admin" ? ADMIN_NAV : MEMBER_NAV;
+  const nav = variant === "admin" ? ADMIN_NAV : variant === "hr" ? HR_NAV : MEMBER_NAV;
+  const home = profile?.role === "hr" ? "/hr" : "/app";
   const reduce = !!useReducedMotion();
   const [profileOpen, setProfileOpen] = useState(false);
   const missing = !!profile && (!profile.position?.trim() || !profile.phone?.trim());
@@ -89,14 +95,14 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
     <div className="relative min-h-dvh lg:grid lg:grid-cols-[248px_1fr]">
       <Ambient />
       <aside className="sticky top-0 z-40 flex items-center justify-between border-b border-line bg-raised/90 px-4 py-3 backdrop-blur lg:h-dvh lg:flex-col lg:items-stretch lg:justify-start lg:border-b-0 lg:border-r lg:px-4 lg:py-6">
-        <Link href="/app" className="lg:px-2">
+        <Link href={home} className="lg:px-2">
           <Logo />
         </Link>
 
         <nav className="hidden lg:mt-10 lg:block">
           <ul className="space-y-1">
             {nav.map((item) => {
-              const active = pathname === item.href;
+              const active = pathname === item.href || (item.href === "/hr" && pathname.startsWith("/hr/members"));
               return (
                 <li key={item.href}>
                   <MotionLink
@@ -122,12 +128,17 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
             })}
           </ul>
           {isAdmin && (
-            <Link
-              href={variant === "admin" ? "/app" : "/admin"}
-              className="mt-6 block rounded-xl border border-dashed border-line px-3 py-2.5 text-sm text-muted hover:text-fg"
-            >
-              {variant === "admin" ? "Switch to member view" : "Switch to admin view"}
-            </Link>
+            <div className="mt-6 space-y-1">
+              {(variant === "admin" ? [["/app", "Switch to member view"], ["/hr", "Open HR view"]] : [["/admin", "Switch to admin view"]]).map(([href, label]) => (
+                <Link
+                  key={href}
+                  href={href}
+                  className="block rounded-xl border border-dashed border-line px-3 py-2.5 text-sm text-muted hover:text-fg"
+                >
+                  {label}
+                </Link>
+              ))}
+            </div>
           )}
         </nav>
 
@@ -147,7 +158,7 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
             </span>
             <span className="hidden min-w-0 text-sm leading-tight lg:block">
               <span className="block truncate font-semibold">{name}</span>
-              <span className="block truncate text-muted">{profile?.position?.trim() || (isAdmin ? "Admin" : "FR member")}</span>
+              <span className="block truncate text-muted">{profile?.position?.trim() || (isAdmin ? "Admin" : profile?.role === "hr" ? "HR" : "FR member")}</span>
             </span>
           </button>
           <div className="flex shrink-0 items-center lg:-mr-1">

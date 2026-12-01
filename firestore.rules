@@ -14,6 +14,9 @@ service cloud.firestore {
     }
     // accounts created before approvals existed have no "approved" field and stay active
     function isApproved() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && me().get("approved", true) == true && me().get("rejected", false) == false; }
+    // HR accounts see team stats only: no sponsors, emails, templates or settings.
+    function isHR() { return isApproved() && me().role == "hr"; }
+    function isTeam() { return isApproved() && me().role != "hr"; }
     function changes(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasAny(keys); }
 
     match /users/{uid} {
@@ -31,8 +34,8 @@ service cloud.firestore {
     }
 
     match /sponsors/{id} {
-      allow read: if isApproved();
-      allow create: if isApproved()
+      allow read: if isTeam();
+      allow create: if isTeam()
         && request.resource.data.ownerId == request.auth.uid
         // auto-approval: points must match the partner type exactly, or be 0 when not approved
         && ((request.resource.data.approved == false && request.resource.data.points == 0)
@@ -44,7 +47,7 @@ service cloud.firestore {
         && (!("instagram" in request.resource.data) || request.resource.data.instagram is string)
         && (!("duplicateFlag" in request.resource.data) || request.resource.data.duplicateFlag == null || request.resource.data.duplicateFlag is map);
       // owners edit their own entries but never approval, points, or duplicate flags
-      allow update: if (isApproved() && resource.data.ownerId == request.auth.uid
+      allow update: if (isTeam() && resource.data.ownerId == request.auth.uid
                         && !changes(["ownerId", "approved", "reviewed", "points", "approvedAt", "duplicateFlag"]))
                     || isAdmin();
       allow delete: if isAdmin();
@@ -52,18 +55,18 @@ service cloud.firestore {
 
     // Unique company keys (website domain, LinkedIn slug). Create-only: a second claim is rejected.
     match /sponsorKeys/{key} {
-      allow read: if isApproved();
-      allow create: if isApproved() && request.resource.data.ownerId == request.auth.uid;
+      allow read: if isTeam();
+      allow create: if isTeam() && request.resource.data.ownerId == request.auth.uid;
       allow update: if false;
       allow delete: if isAdmin();
     }
 
     // One entry per email sent from the site. Used for the daily limit and history.
     match /emailLogs/{id} {
-      allow read: if isApproved() && (resource.data.senderId == request.auth.uid || isAdmin());
-      allow create: if isApproved() && request.resource.data.senderId == request.auth.uid;
+      allow read: if isTeam() && (resource.data.senderId == request.auth.uid || isAdmin());
+      allow create: if isTeam() && request.resource.data.senderId == request.auth.uid;
       // the sender can only update the reply status of their own email
-      allow update: if isApproved() && resource.data.senderId == request.auth.uid
+      allow update: if isTeam() && resource.data.senderId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["reply", "replyAt", "refusalCategory"])
         && request.resource.data.reply in ["waiting", "replied", "accepted", "refused"];
       allow delete: if isAdmin();
@@ -71,22 +74,41 @@ service cloud.firestore {
 
     // Emails waiting to be sent at a chosen time. The server (service account) sends and updates them.
     match /scheduledEmails/{id} {
-      allow read: if isApproved() && (resource.data.senderId == request.auth.uid || isAdmin());
-      allow create: if isApproved() && request.resource.data.senderId == request.auth.uid
+      allow read: if isTeam() && (resource.data.senderId == request.auth.uid || isAdmin());
+      allow create: if isTeam() && request.resource.data.senderId == request.auth.uid
         && request.resource.data.status == "scheduled";
-      allow delete: if isApproved() && resource.data.senderId == request.auth.uid && resource.data.status == "scheduled";
+      allow delete: if isTeam() && resource.data.senderId == request.auth.uid && resource.data.status == "scheduled";
       allow update: if false;
     }
 
     // Example emails the AI learns from. Admins curate them.
     match /emailTemplates/{id} {
-      allow read: if isApproved();
+      allow read: if isTeam();
       allow write: if isAdmin();
     }
 
     match /settings/{doc} {
-      allow read: if isApproved();
+      allow read: if isTeam();
       allow write: if isAdmin();
+    }
+
+    // Counts and points per member, built by the server (service account). No company details inside.
+    match /hrStats/{doc} {
+      allow read: if isHR() || isAdmin();
+      allow write: if false;
+    }
+
+    // Private notes about members, seen only by HR and admins.
+    match /hrNotes/{id} {
+      allow read: if isHR() || isAdmin();
+      allow create: if (isHR() || isAdmin())
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.memberId is string
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 2000;
+      allow update: if false;
+      allow delete: if (isHR() && resource.data.authorId == request.auth.uid) || isAdmin();
     }
   }
 }

@@ -1,0 +1,136 @@
+import { FB_PROJECT } from "@/lib/server/auth";
+import { fieldsOf, fromFs, type FsValue } from "@/lib/server/gcp";
+import { GROUP_OF, PARTNER_GROUPS, isRanked, scoreEvents, scoreOf, weekRange, type PointGroup } from "@/lib/scoring";
+import type { HrMemberStats, HrWeek } from "@/lib/hr";
+import type { Member, Sponsor } from "@/types";
+
+// Builds the HR summary: counts and points per member, with no company names or contact details.
+// Runs with the service account (cron and the HR refresh button) and writes hrStats/summary,
+// which HR accounts can read even though they can't read sponsors or email logs.
+
+const DB = `projects/${FB_PROJECT}/databases/(default)/documents`;
+const API = `https://firestore.googleapis.com/v1/${DB}`;
+export const WEEKS = 12;
+
+type Doc = { name: string; fields: Record<string, FsValue> };
+
+async function all(token: string, collectionId: string, fields?: string[]) {
+  const res = await fetch(`${API}:runQuery`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({
+      structuredQuery: { from: [{ collectionId }], ...(fields ? { select: { fields: fields.map((fieldPath) => ({ fieldPath })) } } : {}) },
+    }),
+  });
+  if (!res.ok) throw new Error(`${collectionId} query failed (${res.status})`);
+  return ((await res.json()) as { document?: Doc }[])
+    .map((r) => r.document)
+    .filter((d): d is Doc => !!d)
+    .map(
+      (d): Record<string, unknown> & { id: string } => ({
+        ...Object.fromEntries(Object.entries(d.fields ?? {}).map(([k, v]) => [k, fromFs(v)])),
+        id: d.name.split("/").pop()!,
+      }),
+    );
+}
+
+const ms = (v: unknown) => (typeof v === "string" ? Date.parse(v) || 0 : 0);
+
+export async function buildHrStats(token: string, now = Date.now()) {
+  const [users, sponsors, logs] = await Promise.all([
+    all(token, "users", ["name", "role", "approved", "rejected", "color", "photoURL", "position"]),
+    all(token, "sponsors", ["ownerId", "partnerType", "status", "refusal", "approved", "createdAt", "updatedAt", "statusHistory"]),
+    all(token, "emailLogs", ["senderId", "reply", "sentAt"]),
+  ]);
+
+  const weeks: HrWeek[] = Array.from({ length: WEEKS }, (_, i) => {
+    const [s, e] = weekRange(i, now);
+    return { start: new Date(s).toISOString(), end: new Date(e).toISOString() };
+  });
+  const ranges = weeks.map((w) => [Date.parse(w.start), Date.parse(w.end)] as const);
+
+  const members = new Map<string, HrMemberStats>();
+  for (const u of users) {
+    const m = u as unknown as Member;
+    if (!isRanked(m)) continue;
+    members.set(u.id, {
+      id: u.id,
+      name: String(u.name ?? ""),
+      color: String(u.color ?? ""),
+      photoURL: typeof u.photoURL === "string" ? u.photoURL : "",
+      position: String(u.position ?? ""),
+      points: { collect: 0, deal: 0, refusal: 0, total: 0 },
+      groups: Object.fromEntries(PARTNER_GROUPS.map((g) => [g, { logged: 0, deals: 0, refused: 0, points: 0 }])) as HrMemberStats["groups"],
+      logged: 0,
+      waiting: 0,
+      contacted: 0,
+      emails: { sent: 0, replied: 0, accepted: 0, refused: 0 },
+      weekly: weeks.map(() => ({ collect: 0, deal: 0, refusal: 0, total: 0 })),
+      lastActive: "",
+    });
+  }
+
+  const touch = (m: HrMemberStats, at: number) => {
+    if (at && at > ms(m.lastActive)) m.lastActive = new Date(at).toISOString();
+  };
+
+  for (const raw of sponsors) {
+    const m = members.get(String(raw.ownerId ?? ""));
+    if (!m) continue;
+    const s = raw as unknown as Sponsor;
+    const g: PointGroup = GROUP_OF[s.partnerType] ?? "Courses";
+    const sc = scoreOf(s);
+    m.logged++;
+    if (!s.approved) m.waiting++;
+    if (s.status && s.status !== "not_contacted") m.contacted++;
+    m.groups[g].logged++;
+    m.groups[g].points += sc.total;
+    if (s.status === "accepted" || s.status === "closed") m.groups[g].deals++;
+    if (s.status === "refused") m.groups[g].refused++;
+    m.points.collect += sc.collect;
+    m.points.deal += sc.deal;
+    m.points.refusal += sc.refusal;
+    m.points.total += sc.total;
+    for (const ev of scoreEvents(s)) {
+      const i = ranges.findIndex(([a, b]) => ev.at >= a && ev.at < b);
+      if (i < 0) continue;
+      m.weekly[i][ev.kind] += ev.points;
+      m.weekly[i].total += ev.points;
+    }
+    touch(m, ms(s.createdAt));
+    for (const h of s.statusHistory ?? []) if (h.by === m.id) touch(m, ms(h.at));
+  }
+
+  for (const l of logs) {
+    const m = members.get(String(l.senderId ?? ""));
+    if (!m) continue;
+    m.emails.sent++;
+    const r = String(l.reply ?? "waiting");
+    if (r !== "waiting") m.emails.replied++;
+    if (r === "accepted") m.emails.accepted++;
+    if (r === "refused") m.emails.refused++;
+    touch(m, ms(l.sentAt));
+  }
+
+  return { updatedAt: new Date(now).toISOString(), weeks, members: [...members.values()] };
+}
+
+/** Rebuilds and saves hrStats/summary. */
+export async function saveHrStats(token: string) {
+  const stats = await buildHrStats(token);
+  const res = await fetch(`${API}/hrStats/summary`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ fields: fieldsOf({ ...stats, updatedAt: new Date(stats.updatedAt) }) }),
+  });
+  if (!res.ok) throw new Error(`Saving HR stats failed (${res.status})`);
+  return stats;
+}
+
+/** When the saved summary was last built (0 if never). */
+export async function hrStatsAge(token: string) {
+  const res = await fetch(`${API}/hrStats/summary?mask.fieldPaths=updatedAt`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) return 0;
+  const d = (await res.json()) as Doc;
+  return ms(fromFs(d.fields?.updatedAt));
+}

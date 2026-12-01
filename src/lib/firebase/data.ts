@@ -20,6 +20,7 @@ import {
 import { useEffect, useState } from "react";
 import { db } from "./client";
 import { COLLECT_POINTS, GROUP_OF } from "@/lib/scoring";
+import type { HrNote, HrStats } from "@/lib/hr";
 import type { DuplicateFlag, Member, PartnerType, Refusal, RefusalCategory, Sponsor, SponsorStatus } from "@/types";
 
 export type { DuplicateFlag };
@@ -288,7 +289,7 @@ export async function rejectUser(uid: string, by: string) {
 }
 
 /** Admin only: promote or demote. */
-export async function setUserRole(uid: string, role: "member" | "admin") {
+export async function setUserRole(uid: string, role: Member["role"]) {
   await updateDoc(doc(db, "users", uid), { role });
 }
 
@@ -468,4 +469,70 @@ export async function saveEmailTemplate(t: { id?: string; title: string; kind: s
 export async function deleteEmailTemplate(id: string) {
   const { deleteDoc } = await import("firebase/firestore");
   await deleteDoc(doc(db, "emailTemplates", id));
+}
+
+// ---- HR -------------------------------------------------------------------
+
+/** The server-built summary of counts and points per member (HR and admins only). */
+export function useHrStats(enabled = true) {
+  const [stats, setStats] = useState<HrStats | null>(null);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    if (!enabled) return;
+    return onSnapshot(
+      doc(db, "hrStats", "summary"),
+      (snap) => {
+        const x = snap.data();
+        setStats(x ? ({ ...(x as HrStats), updatedAt: iso(x.updatedAt) }) : null);
+        setLoading(false);
+      },
+      () => setLoading(false),
+    );
+  }, [enabled]);
+  return { stats, loading };
+}
+
+/** Asks the server to rebuild the HR summary now. */
+export async function refreshHrStats() {
+  const { auth } = await import("./client");
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error("Sign in again to continue.");
+  const res = await fetch("/api/hr/refresh", { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+  const j = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new Error(j.error ?? `Refresh failed (${res.status})`);
+}
+
+export function useHrNotes(memberId?: string) {
+  const [notes, setNotes] = useState<HrNote[]>([]);
+  useEffect(() => {
+    const q = memberId ? query(collection(db, "hrNotes"), where("memberId", "==", memberId)) : collection(db, "hrNotes");
+    return onSnapshot(
+      q,
+      (snap) =>
+        setNotes(
+          snap.docs
+            .map((d) => {
+              const x = d.data();
+              return { ...(x as HrNote), id: d.id, createdAt: iso(x.createdAt) };
+            })
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+        ),
+      () => setNotes([]),
+    );
+  }, [memberId]);
+  return notes;
+}
+
+export async function addHrNote(memberId: string, text: string, author: { id: string; name: string }) {
+  await setDoc(doc(collection(db, "hrNotes")), {
+    memberId,
+    text: text.trim().slice(0, 2000),
+    authorId: author.id,
+    authorName: author.name,
+    createdAt: serverTimestamp(),
+  });
+}
+
+export async function deleteHrNote(id: string) {
+  await deleteDoc(doc(db, "hrNotes", id));
 }

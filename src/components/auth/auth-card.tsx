@@ -65,7 +65,7 @@ export function AuthCard() {
   const { user, profile, signInGoogle, signInEmail, signUpEmail } = useAuth();
 
   useEffect(() => {
-    if (user && profile) router.replace(profile.role === "admin" ? "/admin" : "/app");
+    if (user && profile) router.replace(profile.role === "admin" ? "/admin" : profile.role === "hr" ? "/hr" : "/app");
   }, [user, profile, router]);
 
   async function run(kind: "google" | "email", fn: () => Promise<void>) {

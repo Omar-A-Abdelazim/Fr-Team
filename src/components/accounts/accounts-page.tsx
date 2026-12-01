@@ -157,6 +157,8 @@ function EmptyWaiting() {
   );
 }
 
+const ROLE_ORDER: Record<Member["role"], number> = { admin: 0, hr: 1, member: 2 };
+
 export function AccountsPage() {
   const { profile } = useAuth();
   const members = useMembers();
@@ -169,7 +171,7 @@ export function AccountsPage() {
     const w = members.filter((m) => m.approved === false && !m.rejected).sort((a, b) => createdMs(b) - createdMs(a));
     const t = members
       .filter((m) => m.approved !== false && !m.rejected)
-      .sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : a.role === "admin" ? -1 : 1));
+      .sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : ROLE_ORDER[a.role] - ROLE_ORDER[b.role]));
     const r = members.filter((m) => m.rejected).sort((a, b) => a.name.localeCompare(b.name));
     return { waiting: w, team: t, rejected: r };
   }, [members]);
@@ -208,10 +210,10 @@ export function AccountsPage() {
     }
   }
 
-  async function role(m: Member, r: "member" | "admin") {
+  async function role(m: Member, r: Member["role"]) {
     try {
       await setUserRole(m.id, r);
-      toast.success(`${m.name} is now ${r === "admin" ? "an admin" : "a member"}`);
+      toast.success(`${m.name} is now ${r === "admin" ? "an admin" : r === "hr" ? "HR (view stats only)" : "a member"}`);
     } catch {
       toast.error("Couldn't change the role", { description: "Try again in a moment." });
     }
@@ -315,11 +317,12 @@ export function AccountsPage() {
                         disabled={self}
                         title={self ? "You can't change your own role" : undefined}
                         aria-label={`Role for ${m.name}`}
-                        onChange={(e) => role(m, e.target.value as "member" | "admin")}
+                        onChange={(e) => role(m, e.target.value as Member["role"])}
                         className="h-10 w-full rounded-xl border border-line bg-raised px-3 text-sm text-fg transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         <option value="member">Member</option>
                         <option value="admin">Admin</option>
+                        <option value="hr">HR</option>
                       </select>
                       {self && <span className="md:sr-only">You can&apos;t change your own role</span>}
                     </label>

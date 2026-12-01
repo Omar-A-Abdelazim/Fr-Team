@@ -31,19 +31,26 @@ function Loader() {
 }
 
 /** Client-side route guard. Real data protection lives in firestore.rules. */
-export function AuthGate({ children, admin = false }: { children: React.ReactNode; admin?: boolean }) {
+export function AuthGate({ children, admin = false, hr = false }: { children: React.ReactNode; admin?: boolean; hr?: boolean }) {
   const { user, profile, loading } = useAuth();
   const router = useRouter();
-  const blocked = !loading && (!user || !profile || (admin && profile?.role !== "admin"));
+  const role = profile?.role;
+  // HR accounts live in /hr only; /hr is open to HR and admins.
+  const wrongArea = hr ? role !== "hr" && role !== "admin" : role === "hr" || (admin && role !== "admin");
+  const ready = !!profile && profile.approved !== false && !profile.rejected;
+  const blocked = !loading && (!user || !profile || (ready && wrongArea));
 
   useEffect(() => {
     if (loading) return;
     if (!user || !profile) router.replace("/");
-    else if (admin && profile && profile.role !== "admin") {
-      toast.error("Admins only", { description: "Ask the FR Head for admin access." });
-      router.replace("/app");
+    else if (ready && wrongArea) {
+      if (role === "hr") router.replace("/hr");
+      else {
+        toast.error(hr ? "HR and admins only" : "Admins only", { description: "Ask the FR Head for access." });
+        router.replace("/app");
+      }
     }
-  }, [loading, user, profile, admin, router]);
+  }, [loading, user, profile, ready, wrongArea, role, hr, router]);
 
   if (loading || blocked || !profile) return <Loader />;
   if (profile.rejected || profile.approved === false) return <PendingScreen rejected={!!profile.rejected} name={profile.name} />;

@@ -71,7 +71,7 @@ export type Member = {
   id: string;
   name: string;
   email: string;
-  role: "member" | "admin";
+  role: "member" | "admin" | "hr";
   color: string;
   photoURL?: string | null;
   /** Shown in email signatures, e.g. "Head of Fundraising". */

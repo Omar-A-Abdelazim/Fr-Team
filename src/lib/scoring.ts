@@ -63,9 +63,9 @@ export function sumScores(list: Sponsor[]): ScoreParts {
   );
 }
 
-/** Admins aren't rated and don't appear on the leaderboard. */
+/** Admins and HR aren't rated and don't appear on the leaderboard. */
 export function isRanked(m: Pick<Member, "role" | "approved" | "rejected">) {
-  return m.role !== "admin" && m.approved !== false && !m.rejected;
+  return m.role !== "admin" && m.role !== "hr" && m.approved !== false && !m.rejected;
 }
 
 // ---- weekly points --------------------------------------------------------
