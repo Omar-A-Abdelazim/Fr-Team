@@ -23,6 +23,20 @@ export type HrMemberStats = {
   lastActive: string;
 };
 
+/** One sponsor without anything that identifies the company (for HR's overview). */
+export type HrRecord = {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  partnerType: string;
+  status: string;
+  approved: boolean;
+  createdAt: string;
+  updatedAt: string;
+  statusHistory: { status: string; at: string }[];
+  refusalCategory: string;
+};
+
 export type HrStats = { updatedAt: string; weeks: HrWeek[]; members: HrMemberStats[] };
 
 export type HrNote = { id: string; memberId: string; text: string; authorId: string; authorName: string; createdAt: string };

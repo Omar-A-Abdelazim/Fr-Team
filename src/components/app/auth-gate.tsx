@@ -45,7 +45,7 @@ export function AuthGate({ children, admin = false, hr = false }: { children: Re
     if (loading) return;
     if (!user || !profile) router.replace("/");
     else if (ready && wrongArea) {
-      if (role === "hr") router.replace("/hr");
+      if (role === "hr") router.replace("/hr/overview");
       else {
         toast.error(hr ? "HR view isn't open for your account" : "Admins only", { description: "Ask the FR Head for access." });
         router.replace(hr && role === "admin" ? "/admin" : "/app");

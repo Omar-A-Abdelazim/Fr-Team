@@ -1,7 +1,7 @@
 import { FB_PROJECT } from "@/lib/server/auth";
 import { fieldsOf, fromFs, type FsValue } from "@/lib/server/gcp";
 import { GROUP_OF, MONTH_START, PARTNER_GROUPS, isRanked, scoreEvents, scoreOf, weekRange, type PointGroup } from "@/lib/scoring";
-import type { HrMemberStats, HrWeek } from "@/lib/hr";
+import type { HrMemberStats, HrRecord, HrWeek } from "@/lib/hr";
 import type { Member, Sponsor } from "@/types";
 
 // Builds the HR summary: counts and points per member, with no company names or contact details.
@@ -119,18 +119,42 @@ export async function buildHrStats(token: string, now = Date.now()) {
     if (r === "refused") m.emails.refused++;
   }
 
-  return { updatedAt: new Date(now).toISOString(), monthStart: new Date(MONTH_START).toISOString(), weeks, members: [...members.values()] };
+  // The same sponsors, stripped to what the overview charts need: no names, contacts or refusal text.
+  const records: HrRecord[] = sponsors
+    .filter((raw) => members.has(String(raw.ownerId ?? "")))
+    .map((raw) => {
+      const s = raw as unknown as Sponsor;
+      return {
+        id: String(raw.id),
+        ownerId: s.ownerId,
+        ownerName: members.get(s.ownerId)?.name ?? "",
+        partnerType: s.partnerType,
+        status: s.status,
+        approved: !!s.approved,
+        createdAt: typeof s.createdAt === "string" ? s.createdAt : "",
+        updatedAt: typeof s.updatedAt === "string" ? s.updatedAt : "",
+        statusHistory: (s.statusHistory ?? []).map((h) => ({ status: h.status, at: typeof h.at === "string" ? h.at : "" })),
+        refusalCategory: s.status === "refused" ? (s.refusal?.category ?? "") : "",
+      };
+    });
+
+  return { updatedAt: new Date(now).toISOString(), monthStart: new Date(MONTH_START).toISOString(), weeks, members: [...members.values()], records };
 }
 
 /** Rebuilds and saves hrStats/summary. */
 export async function saveHrStats(token: string) {
-  const stats = await buildHrStats(token);
-  const res = await fetch(`${API}/hrStats/summary`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ fields: fieldsOf({ ...stats, updatedAt: new Date(stats.updatedAt) }) }),
-  });
-  if (!res.ok) throw new Error(`Saving HR stats failed (${res.status})`);
+  const { records, ...stats } = await buildHrStats(token);
+  const save = (doc: string, data: Record<string, unknown>) =>
+    fetch(`${API}/hrStats/${doc}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ fields: fieldsOf(data) }),
+    });
+  const [a, b] = await Promise.all([
+    save("summary", { ...stats, updatedAt: new Date(stats.updatedAt) }),
+    save("records", { items: records, updatedAt: new Date(stats.updatedAt) }),
+  ]);
+  if (!a.ok || !b.ok) throw new Error(`Saving HR stats failed (${a.status}/${b.status})`);
   return stats;
 }
 

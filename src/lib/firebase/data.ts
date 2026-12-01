@@ -20,7 +20,7 @@ import {
 import { useEffect, useState } from "react";
 import { db } from "./client";
 import { COLLECT_POINTS, GROUP_OF } from "@/lib/scoring";
-import type { HrNote, HrStats } from "@/lib/hr";
+import type { HrNote, HrRecord, HrStats } from "@/lib/hr";
 import type { DuplicateFlag, Member, PartnerType, Refusal, RefusalCategory, Sponsor, SponsorStatus } from "@/types";
 
 export type { DuplicateFlag };
@@ -551,4 +551,48 @@ export async function addHrNote(memberId: string, text: string, author: { id: st
 
 export async function deleteHrNote(id: string) {
   await deleteDoc(doc(db, "hrNotes", id));
+}
+
+/** HR's overview data: every member sponsor with the company details removed, shaped like a Sponsor. */
+export function useHrRecords() {
+  const [items, setItems] = useState<Sponsor[]>(() => cached<Sponsor[]>("hrRecords") ?? []);
+  const [loading, setLoading] = useState(() => !cache.has("hrRecords"));
+  useEffect(
+    () =>
+      onSnapshot(
+        doc(db, "hrStats", "records"),
+        (snap) => {
+          const raw = (snap.data()?.items as HrRecord[] | undefined) ?? [];
+          const list = raw.map(
+            (r): Sponsor => ({
+              id: r.id,
+              ownerId: r.ownerId,
+              ownerName: r.ownerName,
+              name: "",
+              partnerType: r.partnerType as Sponsor["partnerType"],
+              status: r.status as SponsorStatus,
+              approved: r.approved,
+              points: 0,
+              facebook: "",
+              instagram: "",
+              linkedin: "",
+              phone: "",
+              email: "",
+              website: "",
+              description: "",
+              createdAt: r.createdAt || undefined,
+              updatedAt: r.updatedAt || r.createdAt,
+              statusHistory: r.statusHistory.map((h) => ({ status: h.status as SponsorStatus, by: r.ownerId, at: h.at })),
+              refusal: r.refusalCategory ? { category: r.refusalCategory as RefusalCategory, details: "", memberSelfAssessment: "" } : null,
+            }),
+          );
+          cache.set("hrRecords", list);
+          setItems(list);
+          setLoading(false);
+        },
+        () => setLoading(false),
+      ),
+    [],
+  );
+  return { sponsors: items, loading };
 }

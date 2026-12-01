@@ -68,6 +68,7 @@ const ADMIN_NAV = [
 ];
 
 const HR_NAV = [
+  { href: "/hr/overview", label: "Overview", icon: BarChart3 },
   { href: "/hr", label: "Team stats", icon: Users },
   { href: "/hr/ratings", label: "Weekly ratings", icon: Star },
 ];
@@ -79,9 +80,10 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
   const isAdmin = profile?.role === "admin";
   const name = profile?.name ?? "";
   const nav = variant === "admin" ? ADMIN_NAV : variant === "hr" ? HR_NAV : MEMBER_NAV;
-  const home = profile?.role === "hr" ? "/hr" : "/app";
+  const home = profile?.role === "hr" ? "/hr/overview" : "/app";
   const reduce = !!useReducedMotion();
-  const here = nav.findIndex((n) => n.href === pathname || (n.href !== nav[0].href && pathname.startsWith(n.href)));
+  const exact = nav.findIndex((n) => n.href === pathname);
+  const here = exact >= 0 ? exact : nav.findIndex((n) => n.href !== nav[0].href && pathname.startsWith(`${n.href}/`));
   /** Lower in the menu = content rises in; higher = it drops in. */
   const travel = (href: string) => {
     const to = nav.findIndex((n) => n.href === href);
@@ -131,7 +133,7 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
           {isAdmin && (
             <div className="mt-6 space-y-1">
               {(variant === "admin"
-                ? [["/app", "Switch to member view"], ...(canViewHr(profile) ? [["/hr", "Open HR view"]] : [])]
+                ? [["/app", "Switch to member view"], ...(canViewHr(profile) ? [["/hr/overview", "Open HR view"]] : [])]
                 : [["/admin", "Switch to admin view"]]).map(([href, label]) => (
                 <Link
                   key={href}

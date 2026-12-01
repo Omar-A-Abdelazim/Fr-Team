@@ -17,11 +17,14 @@ export function AdminOverview({
   name,
   sponsors,
   members,
+  viewOnly = false,
 }: {
   greeting: string;
   name: string;
   sponsors: Sponsor[];
   members: Member[];
+  /** HR: no approval queue, and member links open the HR profile. */
+  viewOnly?: boolean;
 }) {
   const [range, setRange] = useState<Range>("all");
   const scoped = useMemo(() => filterByRange(sponsors, range), [sponsors, range]);
@@ -55,12 +58,16 @@ export function AdminOverview({
         <Podium key={range} team={team} />
       </div>
 
-      <TeamTable team={team} />
+      <TeamTable team={team} memberHref={viewOnly ? (id) => `/hr/members/${id}` : undefined} />
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      {viewOnly ? (
         <RefusalPanel key={range} data={refusals} />
-        <ApprovalQueue sponsors={sponsors} />
-      </div>
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <RefusalPanel key={range} data={refusals} />
+          <ApprovalQueue sponsors={sponsors} />
+        </div>
+      )}
     </div>
   );
 }
