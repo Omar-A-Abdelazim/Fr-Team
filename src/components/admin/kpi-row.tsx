@@ -24,7 +24,7 @@ export function KpiRow({ kpis, rangeKey }: { kpis: Kpis; rangeKey: string }) {
     },
   ];
   return (
-    <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-5">
+    <div className="dark relative grid grid-cols-2 gap-x-6 gap-y-7 overflow-hidden rounded-[24px] bg-field p-6 text-fg shadow-[0_24px_60px_-30px_rgb(0_98_155/0.8)] sm:grid-cols-3 sm:p-8 lg:grid-cols-5">
       {items.map((it, i) => (
         <motion.div
           key={it.label}
@@ -35,17 +35,17 @@ export function KpiRow({ kpis, rangeKey }: { kpis: Kpis; rangeKey: string }) {
           whileHover={{ y: -3 }}
           className={`group ${it.hero ? "col-span-2 sm:col-span-1" : ""}`}
         >
-          <div className="flex items-center gap-2 text-sm text-muted">
-            <it.icon className={`size-4 transition-transform duration-300 group-hover:scale-125 group-hover:-rotate-6 ${it.tone}`} />
+          <div className="flex items-center gap-2 text-sm text-white/80">
+            <it.icon className={`size-4 transition-transform duration-300 group-hover:scale-125 group-hover:-rotate-6 ${it.hero ? "text-gold" : "text-white"}`} />
             {it.label}
           </div>
-          <div className={`mt-1.5 font-display text-5xl font-bold tracking-tight ${it.hero ? "text-gold" : "text-fg"}`}>
+          <div className={`mt-1.5 font-display text-[56px] font-bold leading-none ${it.hero ? "text-gold" : "text-fg"}`}>
             <CountUp key={`${rangeKey}-${it.value}`} to={it.value} />
-            {it.suffix && <span className="text-3xl text-muted">{it.suffix}</span>}
+            {it.suffix && <span className="text-3xl text-white/70">{it.suffix}</span>}
           </div>
-          {it.hint && <p className="mt-1 truncate text-xs text-muted">{it.hint}</p>}
+          {it.hint && <p className="mt-1 truncate text-xs text-white/75">{it.hint}</p>}
           <motion.div
-            className={`mt-3 h-0.5 origin-left rounded-full ${it.hero ? "bg-gold" : "bg-line"}`}
+            className={`mt-3 h-0.5 origin-left rounded-full ${it.hero ? "bg-gold" : "bg-white/20"}`}
             initial={{ scaleX: 0 }}
             animate={{ scaleX: 1 }}
             transition={{ delay: 0.3 + i * 0.07, duration: 0.7, ease: "easeOut" }}

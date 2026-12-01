@@ -6,13 +6,14 @@ import { BadgeCheck, Globe, Plus, Search, ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/shell";
-import { MyHeader } from "@/components/member/my-header";
+import { Scoreboard, WinsTicker } from "@/components/member/scoreboard";
+import { Today } from "@/components/member/today";
 import { AddSponsor } from "@/components/member/add-sponsor";
 import { RefusalDialog } from "@/components/member/refusal-dialog";
 import { STATUS_META, STATUSES, TYPE_COLOR } from "@/lib/constants";
 import { useAuth } from "@/lib/firebase/auth-context";
-import { createSponsor, setStatus, useSponsors } from "@/lib/firebase/data";
-import { COLLECT_POINTS, DEAL_POINTS, GROUP_OF, REFUSAL_POINTS, formatScoreBreakdown, scoreOf, sumScores, typeLabel } from "@/lib/scoring";
+import { createSponsor, setStatus, useMembers, useSponsors } from "@/lib/firebase/data";
+import { COLLECT_POINTS, DEAL_POINTS, GROUP_OF, REFUSAL_POINTS, formatScoreBreakdown, scoreOf, typeLabel } from "@/lib/scoring";
 import type { Sponsor, SponsorStatus } from "@/types";
 import { cn } from "@/lib/utils";
 
@@ -59,6 +60,7 @@ export function Workspace() {
   const me = profile!;
   const CURRENT_USER_ID = me.id;
   const { sponsors, loading, error } = useSponsors();
+  const members = useMembers();
   const [scope, setScope] = useState<"mine" | "team">("mine");
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["key"]>("all");
   const [q, setQ] = useState("");
@@ -66,8 +68,6 @@ export function Workspace() {
   const [refusing, setRefusing] = useState<Sponsor | null>(null);
 
   const mine = sponsors.filter((s) => s.ownerId === CURRENT_USER_ID);
-  const myScore = sumScores(mine);
-  const points = myScore.total;
 
   const rows = useMemo(() => {
     const base = scope === "mine" ? sponsors.filter((s) => s.ownerId === CURRENT_USER_ID) : sponsors;
@@ -94,17 +94,12 @@ export function Workspace() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">
-      <MyHeader
-        name={me.name.split(" ")[0]}
-        points={points}
-        breakdown={myScore}
-        stats={[
-          { label: "Logged", value: mine.length, color: "var(--fg)" },
-          { label: "Approved", value: mine.filter((s) => s.approved).length, color: "var(--sky)" },
-          { label: "Won", value: mine.filter((s) => s.status === "accepted" || s.status === "closed").length, color: "var(--mint)" },
-          { label: "Refused", value: mine.filter((s) => s.status === "refused").length, color: "var(--coral)" },
-        ]}
-      />
+      <div className="space-y-4">
+        <Scoreboard me={me} members={members} sponsors={sponsors} />
+        <WinsTicker sponsors={sponsors} members={members} />
+      </div>
+
+      <Today mine={mine} onAddReason={setRefusing} />
 
       <section aria-labelledby="list-title">
         <div className="flex flex-wrap items-center justify-between gap-4">

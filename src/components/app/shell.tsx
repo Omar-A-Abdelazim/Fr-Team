@@ -19,19 +19,11 @@ const MotionLink = motion.create(Link);
 function NavIcon({ icon: Icon, active, reduce }: { icon: LucideIcon; active: boolean; reduce: boolean }) {
   return (
     <span className="relative grid size-[18px] place-items-center">
-      {active && !reduce && (
-        <motion.span
-          aria-hidden
-          className="absolute -inset-1.5 rounded-full bg-sky blur-md"
-          animate={{ opacity: [0.12, 0.45, 0.12], scale: [0.85, 1.25, 0.85] }}
-          transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }}
-        />
-      )}
       <motion.span
         className="relative grid place-items-center"
         variants={reduce ? undefined : { hover: { rotate: [0, -14, 12, -6, 0], scale: [1, 1.2, 1.12, 1.05, 1], transition: { duration: 0.3 } } }}
       >
-        <Icon className={cn("size-[18px]", active && "text-sky")} aria-hidden />
+        <Icon className={cn("size-[18px]", active && "text-night")} aria-hidden />
       </motion.span>
     </span>
   );
@@ -95,7 +87,7 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
   return (
     <div className="relative min-h-dvh lg:grid lg:grid-cols-[248px_1fr]">
       <Ambient />
-      <aside className="sticky top-0 z-40 flex items-center justify-between border-b border-line bg-raised/90 px-4 py-3 backdrop-blur lg:h-dvh lg:flex-col lg:items-stretch lg:justify-start lg:border-b-0 lg:border-r lg:px-4 lg:py-6">
+      <aside className="dark sticky top-0 z-40 flex items-center justify-between border-b border-line bg-side px-4 py-3 text-fg lg:h-dvh lg:flex-col lg:items-stretch lg:justify-start lg:border-b-0 lg:border-r lg:px-4 lg:py-6">
         <Link href={home} className="lg:px-2">
           <Logo />
         </Link>
@@ -111,13 +103,13 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
                     whileHover="hover"
                     className={cn(
                       "relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors duration-150",
-                      active ? "text-fg" : "text-muted hover:text-fg",
+                      active ? "font-semibold text-night" : "text-muted hover:bg-white/5 hover:text-fg",
                     )}
                   >
                     {active && (
                       <motion.span
                         layoutId={`nav-${variant}`}
-                        className="absolute inset-0 -z-10 rounded-xl bg-blue/15"
+                        className="absolute inset-0 -z-10 rounded-xl bg-gold shadow-[0_6px_20px_-8px_var(--gold)]"
                         transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                       />
                     )}
@@ -186,7 +178,7 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
       <nav
         aria-label="Main"
         className={cn(
-          "fixed inset-x-3 bottom-3 z-40 flex gap-0.5 overflow-x-auto overscroll-x-contain rounded-2xl border border-line bg-raised/95 p-1.5 shadow-[0_8px_30px_rgb(0_0_0/0.25)] backdrop-blur [scrollbar-width:none] lg:hidden",
+          "dark fixed inset-x-3 bottom-3 z-40 flex gap-0.5 overflow-x-auto overscroll-x-contain rounded-2xl border border-line bg-side/95 p-1.5 text-fg shadow-[0_8px_30px_rgb(0_0_0/0.25)] backdrop-blur [scrollbar-width:none] lg:hidden",
           nav.length > 5 ? "justify-start" : "justify-around",
         )}
       >
@@ -199,7 +191,7 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
               className={cn(
                 "flex flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] transition-colors duration-150",
                 nav.length > 5 ? "w-[4.75rem] flex-none" : "min-w-0 flex-1",
-                active ? "bg-blue/15 text-fg" : "text-muted active:bg-fg/5",
+                active ? "bg-gold font-semibold text-night" : "text-muted active:bg-fg/5",
               )}
             >
               <item.icon className="size-5 shrink-0" aria-hidden />

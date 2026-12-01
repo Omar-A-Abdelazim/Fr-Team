@@ -15,12 +15,12 @@ export function RangeControl({ value, onChange }: { value: Range; onChange: (r: 
             role="radio"
             aria-checked={active}
             onClick={() => onChange(r.id)}
-            className={`relative rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${active ? "text-white" : "text-muted hover:text-fg"}`}
+            className={`relative rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${active ? "font-semibold text-night" : "text-muted hover:text-fg"}`}
           >
             {active && (
               <motion.span
                 layoutId="range-pill"
-                className="absolute inset-0 rounded-full bg-blue"
+                className="absolute inset-0 rounded-full bg-gold"
                 transition={{ type: "spring", stiffness: 420, damping: 34 }}
               />
             )}

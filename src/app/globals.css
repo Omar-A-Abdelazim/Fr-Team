@@ -3,13 +3,14 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
-  FR Hub tokens
-  ink      #071A33  deep IEEE navy (dark base)
-  blue     #00629B  IEEE blue (primary)
+  FR Hub "Scoreboard" tokens
+  night    #041A3A  match-night base
+  side     #00285E  deep IEEE blue rail
+  blue     #00629B  IEEE blue, the scoreboard field
+  gold     #FFC934  points, wins, the main action
   sky      #4CC3F2  links, live lines
-  gold     #F5B83D  money, points, wins
-  mint     #3DD6A3  accepted deals
-  coral    #F47C6B  refused
+  mint     #3DD6A3  agreed deals
+  coral    #F47C6B  said no
 */
 :root {
   --bg: #f3f7fb;
@@ -24,21 +25,29 @@
   --coral: #d9573f;
   --amber: #e07b1f;
   --glow: rgb(0 98 155 / 0.18);
+  --side: #00285e;
+  --side-fg: #eaf2fb;
+  --side-muted: #a9c3e2;
+  --field: #00629b;
 }
 
 .dark {
-  --bg: #071a33;
-  --bg-raised: #0c2546;
+  --bg: #041a3a;
+  --bg-raised: #0a2a56;
   --fg: #eaf2fb;
   --fg-muted: #9db3cf;
   --line: rgb(234 242 251 / 0.1);
-  --blue: #2a8fd0;
+  --blue: #1a7fc1;
   --sky: #4cc3f2;
-  --gold: #f5b83d;
+  --gold: #ffc934;
   --mint: #3dd6a3;
   --coral: #f47c6b;
   --amber: #fb923c;
   --glow: rgb(76 195 242 / 0.22);
+  --side: #00285e;
+  --side-fg: #eaf2fb;
+  --side-muted: #a9c3e2;
+  --field: #00629b;
 }
 
 @theme inline {
@@ -53,8 +62,13 @@
   --color-mint: var(--mint);
   --color-coral: var(--coral);
   --color-amber: var(--amber);
-  --font-display: "Bricolage Grotesque Variable", "Cairo", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Instrument Sans Variable", "Cairo", ui-sans-serif, system-ui, sans-serif;
+  --color-side: var(--side);
+  --color-side-fg: var(--side-fg);
+  --color-side-muted: var(--side-muted);
+  --color-field: var(--field);
+  --color-night: #041a3a;
+  --font-display: "Barlow Condensed", "Cairo", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter Variable", "Cairo", ui-sans-serif, system-ui, sans-serif;
 }
 
 html {
@@ -67,6 +81,32 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+/* Condensed scoreboard type reads a touch larger and tighter. */
+.font-display {
+  letter-spacing: 0.005em;
+  font-feature-settings: "tnum" 1;
+}
+h1.font-display {
+  font-size: clamp(2.25rem, 3.6vw, 2.875rem);
+  line-height: 1.02;
+}
+h2.font-display {
+  letter-spacing: 0.01em;
+}
+
+/* A slow, endless ticker for team wins. Paused on hover and for reduced motion. */
+@keyframes ticker {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.ticker {
+  animation: ticker 40s linear infinite;
+}
+.ticker:hover {
+  animation-play-state: paused;
 }
 
 ::selection {
@@ -139,7 +179,8 @@ tbody tr {
   }
   .animate-spin-slow,
   .animate-spin-slower,
-  .animate-drift {
+  .animate-drift,
+  .ticker {
     animation: none;
   }
   button:not(:disabled):active,

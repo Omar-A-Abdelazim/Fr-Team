@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource-variable/bricolage-grotesque";
-import "@fontsource-variable/instrument-sans";
+import "@fontsource/barlow-condensed/600.css";
+import "@fontsource/barlow-condensed/700.css";
+import "@fontsource/barlow-condensed/800.css";
+import "@fontsource-variable/inter";
 import "@fontsource/cairo/400.css";
 import "@fontsource/cairo/700.css";
 import "./globals.css";
@@ -14,7 +16,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#071a33" },
+    { media: "(prefers-color-scheme: dark)", color: "#041a3a" },
     { media: "(prefers-color-scheme: light)", color: "#f3f7fb" },
   ],
 };
