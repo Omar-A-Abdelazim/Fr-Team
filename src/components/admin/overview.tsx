@@ -60,9 +60,7 @@ export function AdminOverview({
 
       <TeamTable team={team} memberHref={viewOnly ? (id) => `/hr/members/${id}` : undefined} />
 
-      {viewOnly ? (
-        <RefusalPanel key={range} data={refusals} />
-      ) : (
+      {viewOnly ? null : (
         <div className="grid gap-6 lg:grid-cols-2">
           <RefusalPanel key={range} data={refusals} />
           <ApprovalQueue sponsors={sponsors} />
