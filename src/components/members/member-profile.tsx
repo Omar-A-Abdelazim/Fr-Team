@@ -51,7 +51,7 @@ const TD = "h-11 border-b border-r border-line px-3 align-middle last:border-r-0
 
 function Tile({ label, value, color, title }: { label: string; value: number; color: string; title?: string }) {
   return (
-    <div title={title} className="rounded-2xl border border-line bg-raised px-3 py-3 sm:px-4">
+    <div title={title} data-spot className="fx-count relative overflow-hidden rounded-2xl border border-line bg-raised px-3 py-3 sm:px-4">
       <dd className="font-display text-2xl font-extrabold leading-none sm:text-3xl" style={{ color }}>
         <CountUp to={value} duration={0.9} />
       </dd>

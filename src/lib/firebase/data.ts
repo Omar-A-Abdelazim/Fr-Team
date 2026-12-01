@@ -29,9 +29,19 @@ function iso(v: unknown) {
   return v instanceof Timestamp ? v.toDate().toISOString() : typeof v === "string" ? v : new Date().toISOString();
 }
 
+// Last snapshot of each live query, so moving between pages shows data at once instead of an empty flash.
+// The live listener still re-attaches and replaces it. Cleared on sign-out.
+const cache = new Map<string, unknown>();
+export function clearDataCache() {
+  cache.clear();
+}
+function cached<T>(key: string) {
+  return cache.get(key) as T | undefined;
+}
+
 export function useSponsors(enabled = true) {
-  const [sponsors, setSponsors] = useState<Sponsor[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [sponsors, setSponsors] = useState<Sponsor[]>(() => cached<Sponsor[]>("sponsors") ?? []);
+  const [loading, setLoading] = useState(() => !cache.has("sponsors"));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -39,7 +49,7 @@ export function useSponsors(enabled = true) {
     return onSnapshot(
       query(collection(db, "sponsors"), orderBy("updatedAt", "desc")),
       (snap) => {
-        setSponsors(
+        const list =
           snap.docs.map((d) => {
             const x = d.data();
             return {
@@ -55,8 +65,9 @@ export function useSponsors(enabled = true) {
               updatedAt: iso(x.updatedAt),
               createdAt: x.createdAt ? iso(x.createdAt) : undefined,
             };
-          }),
-        );
+          });
+        cache.set("sponsors", list);
+        setSponsors(list);
         setLoading(false);
       },
       (e) => {
@@ -70,12 +81,14 @@ export function useSponsors(enabled = true) {
 }
 
 export function useMembers(enabled = true) {
-  const [members, setMembers] = useState<Member[]>([]);
+  const [members, setMembers] = useState<Member[]>(() => cached<Member[]>("members") ?? []);
   useEffect(() => {
     if (!enabled) return;
-    return onSnapshot(collection(db, "users"), (snap) =>
-      setMembers(snap.docs.map((d) => ({ ...(d.data() as Member), id: d.id }))),
-    );
+    return onSnapshot(collection(db, "users"), (snap) => {
+      const list = snap.docs.map((d) => ({ ...(d.data() as Member), id: d.id }));
+      cache.set("members", list);
+      setMembers(list);
+    });
   }, [enabled]);
   return members;
 }
@@ -221,8 +234,8 @@ export type EmailLog = {
 
 /** Emails a member sent from the site, newest first. Members can read their own; admins can read anyone's. */
 export function useMyEmails(uid: string | undefined) {
-  const [emails, setEmails] = useState<EmailLog[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [emails, setEmails] = useState<EmailLog[]>(() => cached<EmailLog[]>(`emails:${uid}`) ?? []);
+  const [loading, setLoading] = useState(() => !cache.has(`emails:${uid}`));
   useEffect(() => {
     if (!uid) return;
     return onSnapshot(
@@ -233,6 +246,7 @@ export function useMyEmails(uid: string | undefined) {
           return { ...(x as EmailLog), id: d.id, reply: (x.reply as EmailReply) ?? "waiting", body: x.body ?? "", sentAt: iso(x.sentAt) };
         });
         list.sort((a, b) => b.sentAt.localeCompare(a.sentAt));
+        cache.set(`emails:${uid}`, list);
         setEmails(list);
         setLoading(false);
       },
@@ -475,15 +489,17 @@ export async function deleteEmailTemplate(id: string) {
 
 /** The server-built summary of counts and points per member (HR and admins only). */
 export function useHrStats(enabled = true) {
-  const [stats, setStats] = useState<HrStats | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState<HrStats | null>(() => cached<HrStats>("hrStats") ?? null);
+  const [loading, setLoading] = useState(() => !cache.has("hrStats"));
   useEffect(() => {
     if (!enabled) return;
     return onSnapshot(
       doc(db, "hrStats", "summary"),
       (snap) => {
         const x = snap.data();
-        setStats(x ? ({ ...(x as HrStats), updatedAt: iso(x.updatedAt) }) : null);
+        const next = x ? ({ ...(x as HrStats), updatedAt: iso(x.updatedAt) }) : null;
+        if (next) cache.set("hrStats", next);
+        setStats(next);
         setLoading(false);
       },
       () => setLoading(false),

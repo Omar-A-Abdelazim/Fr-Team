@@ -58,6 +58,7 @@ export function Scoreboard({ me, members, sponsors }: { me: Member; members: Mem
   return (
     <section
       aria-label="Your score"
+      data-tilt="soft"
       className="relative overflow-hidden rounded-[24px] bg-field p-6 text-white shadow-[0_24px_60px_-30px_rgb(0_98_155/0.8)] sm:p-8"
     >
       {/* stadium light sweeping across the field */}
@@ -77,7 +78,7 @@ export function Scoreboard({ me, members, sponsors }: { me: Member; members: Mem
             initial={reduce ? false : { opacity: 0, y: 14, scale: 0.92 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.3, ease: EASE }}
-            className={s.rank ? "font-display text-[clamp(72px,14vw,112px)] font-extrabold leading-[0.85] text-gold" : "font-display text-[clamp(44px,8vw,64px)] font-extrabold leading-none text-gold"}
+            className={s.rank ? "fx-shimmer inline-block font-display text-[clamp(72px,14vw,112px)] font-extrabold leading-[0.85]" : "fx-shimmer inline-block font-display text-[clamp(44px,8vw,64px)] font-extrabold leading-none"}
           >
             {s.rank ? `#${s.rank}` : "Not ranked"}
           </motion.p>
@@ -131,7 +132,7 @@ export function WinsTicker({ sponsors, members }: { sponsors: Sponsor[]; members
   const TAG = { deal: ["Deal", "text-mint"], new: ["New", "text-gold"], no: ["Reason", "text-coral"] } as const;
   const items = (dup: boolean) =>
     wins.map((w) => (
-      <li key={`${w.id}${dup ? "-2" : ""}`} aria-hidden={dup || undefined} className="flex shrink-0 items-center gap-2">
+      <li key={`${w.id}${dup ? "-2" : ""}`} aria-hidden={dup || undefined} className="flex shrink-0 items-center gap-2 transition-[color,translate] duration-300 hover:-translate-y-0.5 hover:text-fg">
         <span className={`font-display text-sm font-bold ${TAG[w.kind][1]}`}>{TAG[w.kind][0]}</span>
         <span>{w.text}</span>
         <span className="font-semibold text-fg">+{w.pts}</span>

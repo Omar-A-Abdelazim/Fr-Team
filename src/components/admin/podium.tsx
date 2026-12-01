@@ -25,7 +25,12 @@ export function Podium({ team }: { team: TeamRow[] }) {
           if (!row) return <div key={slot.rank} className="min-w-0" aria-hidden />;
           const first = slot.rank === 1;
           return (
-            <div key={slot.rank} className="flex min-w-0 flex-col items-center">
+            <motion.div
+              key={slot.rank}
+              className="group flex min-w-0 cursor-default flex-col items-center"
+              whileHover={{ y: -8 }}
+              transition={{ type: "spring", stiffness: 380, damping: 18 }}
+            >
               <motion.div
                 initial={{ opacity: 0, y: -20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -46,7 +51,7 @@ export function Podium({ team }: { team: TeamRow[] }) {
                 initial={{ scaleY: 0 }}
                 animate={{ scaleY: 1 }}
                 transition={{ delay: slot.delay, duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-                className={`flex w-full origin-bottom items-start justify-center rounded-t-2xl pt-3 ${slot.tone}`}
+                className={`flex w-full origin-bottom items-start justify-center rounded-t-2xl pt-3 transition-[filter] duration-300 group-hover:brightness-125 ${slot.tone}`}
                 style={{
                   height: `clamp(${Math.round(slot.h * 0.65)}px, ${(slot.h / 10).toFixed(1)}vw, ${slot.h}px)`,
                   ...(first ? { boxShadow: "0 -12px 40px -8px color-mix(in srgb, var(--gold) 45%, transparent)" } : {}),
@@ -57,7 +62,7 @@ export function Podium({ team }: { team: TeamRow[] }) {
                   <div className="text-xs text-muted">points</div>
                 </div>
               </motion.div>
-            </div>
+            </motion.div>
           );
         })}
       </div>

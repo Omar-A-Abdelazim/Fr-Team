@@ -122,6 +122,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await createProfile(cred.user, name);
     },
     async signOut() {
+      const { clearDataCache } = await import("./data");
+      clearDataCache();
       await fbSignOut(auth);
     },
   };

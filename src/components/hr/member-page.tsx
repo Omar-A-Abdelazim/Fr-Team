@@ -103,7 +103,8 @@ export function HrMemberPage() {
         ].map(([label, value, sub]) => (
           <div
             key={label as string}
-            className="rounded-2xl border border-line bg-raised p-4"
+            data-spot
+            className="relative overflow-hidden rounded-2xl border border-line bg-raised p-4"
           >
             <p className="text-sm text-muted">{label}</p>
             <p className="mt-1 font-display text-2xl font-bold tabular-nums">

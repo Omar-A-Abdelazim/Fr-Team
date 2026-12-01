@@ -112,7 +112,7 @@ export function HrTeamPage() {
               ["Logged this month", team.logged],
               ["Deals closed", team.deals],
             ].map(([label, value]) => (
-              <div key={label} className="rounded-2xl border border-line bg-raised p-4">
+              <div key={label} data-spot className="relative overflow-hidden rounded-2xl border border-line bg-raised p-4">
                 <p className="text-sm text-muted">{label}</p>
                 <p className="mt-1 font-display text-2xl font-bold tabular-nums">{value}</p>
               </div>
@@ -121,7 +121,7 @@ export function HrTeamPage() {
 
           <section aria-label="Companies by type" className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {PARTNER_GROUPS.map((g) => (
-              <div key={g} className="rounded-2xl border border-line bg-raised p-4">
+              <div key={g} data-spot className="relative overflow-hidden rounded-2xl border border-line bg-raised p-4">
                 <p className="text-sm font-semibold">{GROUP_LABEL[g]}</p>
                 <p className="mt-1 text-sm text-muted">
                   <span className="font-display text-xl font-bold text-fg tabular-nums">{team.groups[g].logged}</span> logged

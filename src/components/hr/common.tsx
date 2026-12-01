@@ -25,8 +25,8 @@ export function MemberDot({ name, color, photoURL, size = 32 }: { name: string; 
   return (
     <span
       aria-hidden
-      className="inline-flex shrink-0 items-center justify-center rounded-full font-display font-bold text-[#071a33]"
-      style={{ width: size, height: size, background: color || "var(--sky)", fontSize: size * 0.42 }}
+      className="fx-ring inline-flex shrink-0 items-center justify-center rounded-full font-display font-bold text-[#071a33]"
+      style={{ width: size, height: size, background: color || "var(--sky)", fontSize: size * 0.42, ["--ring" as string]: color || "var(--sky)" }}
     >
       {name.charAt(0).toUpperCase()}
     </span>

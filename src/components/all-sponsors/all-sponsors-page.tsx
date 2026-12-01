@@ -60,7 +60,8 @@ function Tile({ label, value, color, active, onClick }: { label: string; value: 
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={cn("rounded-2xl border bg-raised px-3 py-3 text-left transition-colors duration-150 hover:border-sky/60 sm:px-4", active ? "border-sky" : "border-line", FOCUS)}
+      data-spot
+      className={cn("fx-count relative overflow-hidden rounded-2xl border bg-raised px-3 py-3 text-left transition-colors duration-150 sm:px-4", active ? "border-sky" : "border-line", FOCUS)}
     >
       <span className="block font-display text-2xl font-extrabold leading-none sm:text-3xl" style={{ color }}>
         <CountUp to={value} duration={0.9} />
@@ -290,7 +291,7 @@ export function AllSponsorsPage() {
                 type="button"
                 aria-pressed={on}
                 onClick={() => setFilters({ status: on ? filters.status.filter((x) => x !== st) : [...filters.status, st] })}
-                className={cn("inline-flex h-10 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-medium transition-colors duration-150", on ? "border-sky bg-sky/15 text-fg" : "border-line text-muted hover:text-fg", FOCUS)}
+                className={cn("fx-hop inline-flex h-10 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-medium transition-colors duration-150", on ? "border-sky bg-sky/15 text-fg" : "border-line text-muted hover:text-fg", FOCUS)}
               >
                 <span aria-hidden className="size-2 rounded-full" style={{ background: m.color }} />
                 {m.label}

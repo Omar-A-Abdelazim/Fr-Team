@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/firebase/auth-context";
-import { useState } from "react";
+import { ViewTransition, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
 import { Inbox, LibraryBig, UserCheck, BarChart3, Building2, CheckCheck, LogOut, Mail, Sparkles, Star, Trophy, Users } from "lucide-react";
@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { ProfileDialog } from "@/components/app/profile-dialog";
 import { Ambient } from "@/components/fx/ambient";
 import { canViewHr } from "@/lib/hr";
+import { FxLayer } from "@/components/fx/fx-layer";
 
 const MotionLink = motion.create(Link);
 
@@ -80,6 +81,12 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
   const nav = variant === "admin" ? ADMIN_NAV : variant === "hr" ? HR_NAV : MEMBER_NAV;
   const home = profile?.role === "hr" ? "/hr" : "/app";
   const reduce = !!useReducedMotion();
+  const here = nav.findIndex((n) => n.href === pathname || (n.href !== nav[0].href && pathname.startsWith(n.href)));
+  /** Lower in the menu = content rises in; higher = it drops in. */
+  const travel = (href: string) => {
+    const to = nav.findIndex((n) => n.href === href);
+    return [to >= here ? "nav-down" : "nav-up"];
+  };
   const [profileOpen, setProfileOpen] = useState(false);
   const missing = !!profile && (!profile.position?.trim() || !profile.phone?.trim());
   const nudge = missing ? "Add your position and phone for email signatures" : undefined;
@@ -100,10 +107,11 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
                 <li key={item.href}>
                   <MotionLink
                     href={item.href}
+                    transitionTypes={travel(item.href)}
                     whileHover="hover"
                     className={cn(
-                      "relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors duration-150",
-                      active ? "font-semibold text-night" : "text-muted hover:bg-white/5 hover:text-fg",
+                      "fx-sweep relative isolate flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors duration-150",
+                      active ? "font-semibold text-night" : "text-muted hover:text-fg",
                     )}
                   >
                     {active && (
@@ -188,6 +196,7 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
             <Link
               key={item.href}
               href={item.href}
+              transitionTypes={travel(item.href)}
               className={cn(
                 "flex flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] transition-colors duration-150",
                 nav.length > 5 ? "w-[4.75rem] flex-none" : "min-w-0 flex-1",
@@ -203,22 +212,20 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
 
       <ProfileDialog open={profileOpen} onClose={() => setProfileOpen(false)} />
 
-      <motion.main
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+      <FxLayer />
+      <main
         className="relative z-[1] min-w-0 px-4 pb-28 pt-6 sm:px-8 lg:pb-12 lg:pt-10"
       >
-        {/* a short fade when moving between pages, so route changes read as one motion */}
-        <motion.div
+        {/* The browser crossfades the old page into the new one; the menu order sets the direction. */}
+        <ViewTransition
           key={pathname}
-          initial={reduce ? false : { opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+          enter={{ "nav-down": "nav-down", "nav-up": "nav-up", default: "page-in" }}
+          exit={{ "nav-down": "nav-down", "nav-up": "nav-up", default: "page-out" }}
+          default="none"
         >
-          {children}
-        </motion.div>
-      </motion.main>
+          <div>{children}</div>
+        </ViewTransition>
+      </main>
     </div>
   );
 }

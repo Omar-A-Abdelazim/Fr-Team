@@ -215,7 +215,7 @@ export function RatingsPage() {
                     initial={reduce ? false : { opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.25, delay: Math.min(i * 0.04, 0.35), ease: EASE }}
-                    className="border-t border-line transition-colors hover:bg-bg/40"
+                    className="border-t border-line"
                   >
                     <td className="px-5 py-3.5 font-display font-bold text-muted">{i + 1}</td>
                     <td className="px-4 py-3.5">

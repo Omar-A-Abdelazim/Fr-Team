@@ -24,7 +24,7 @@ export function KpiRow({ kpis, rangeKey }: { kpis: Kpis; rangeKey: string }) {
     },
   ];
   return (
-    <div className="dark relative grid grid-cols-2 gap-x-6 gap-y-7 overflow-hidden rounded-[24px] bg-field p-6 text-fg shadow-[0_24px_60px_-30px_rgb(0_98_155/0.8)] sm:grid-cols-3 sm:p-8 lg:grid-cols-5">
+    <div data-tilt="soft" className="dark relative grid grid-cols-2 gap-x-6 gap-y-7 overflow-hidden rounded-[24px] bg-field p-6 text-fg shadow-[0_24px_60px_-30px_rgb(0_98_155/0.8)] sm:grid-cols-3 sm:p-8 lg:grid-cols-5">
       {items.map((it, i) => (
         <motion.div
           key={it.label}

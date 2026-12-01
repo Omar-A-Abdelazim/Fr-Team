@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { REFUSAL_POINTS } from "@/lib/scoring";
@@ -60,7 +61,7 @@ export function Today({ mine, onAddReason }: { mine: Sponsor[]; onAddReason: (s:
   }, [mine, now, onAddReason]);
 
   const shown = items.slice(0, 5);
-  const btn = "inline-flex h-10 shrink-0 items-center rounded-full px-4 text-sm font-semibold text-sky hover:bg-sky/10";
+  const btn = "fx-arrow inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-semibold text-sky hover:bg-sky/10";
 
   return (
     <section aria-labelledby="today-h" className="overflow-hidden rounded-2xl border border-line bg-raised">
@@ -81,10 +82,12 @@ export function Today({ mine, onAddReason }: { mine: Sponsor[]; onAddReason: (s:
               {it.action.href ? (
                 <Link href={it.action.href} className={btn}>
                   {it.action.label}
+                  <ArrowRight aria-hidden className="size-4" />
                 </Link>
               ) : (
                 <button type="button" onClick={it.action.onClick} className={btn}>
                   {it.action.label}
+                  <ArrowRight aria-hidden className="size-4" />
                 </button>
               )}
             </li>

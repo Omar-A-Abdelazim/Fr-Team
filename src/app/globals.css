@@ -126,26 +126,271 @@ h2.font-display {
   scrollbar-color: color-mix(in srgb, var(--fg-muted) 35%, transparent) transparent;
 }
 
-/* A quick press on every button and button-like link, so clicks feel answered. */
-button:not(:disabled),
-[role="button"],
-a[class*="rounded-full"],
-a[class*="rounded-xl"] {
-  transition-property: color, background-color, border-color, box-shadow, opacity, transform, filter;
-  transition-duration: 150ms;
-  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+/* ===================================================================
+   Motion vocabulary. Each kind of thing moves its own way:
+   menu = light sweeps in · cards = lean toward the cursor · tiles = a light follows you
+   gold actions = a shine runs across · sky actions = a ring opens · outline buttons = fill rises
+   icons = a springy twist · rows = a gold edge slides in · chips = a small hop · avatars = pop and tilt
+   =================================================================== */
+
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --spot: rgb(0 98 155 / 0.08);
 }
-button:not(:disabled):active,
-[role="button"]:active,
-a[class*="rounded-full"]:active,
-a[class*="rounded-xl"]:active {
-  transform: scale(0.97);
-  transition-duration: 100ms;
+.dark {
+  --spot: rgb(255 255 255 / 0.09);
 }
 
-/* Table rows answer the pointer. */
+/* every button and button-like link answers a press */
+button:not(:disabled),
+a[class*="rounded-full"],
+a[class*="rounded-xl"] {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform, filter, translate;
+  transition-duration: 180ms;
+  transition-timing-function: var(--ease-out);
+}
+button:not(:disabled):active,
+a[class*="rounded-full"]:active,
+a[class*="rounded-xl"]:active {
+  transform: scale(0.96);
+  transition-duration: 90ms;
+}
+
+/* menu: a soft light sweeps in from the left */
+.fx-sweep::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 320ms var(--ease-out);
+}
+.fx-sweep:hover::before {
+  transform: scaleX(1);
+}
+.fx-sweep.text-night::before {
+  display: none;
+}
+
+/* cards: lean toward the cursor in 3D, lift, and carry a light */
+[data-tilt] {
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--lift, 0px));
+  transition: transform 500ms var(--ease-out), box-shadow 300ms var(--ease-out), border-color 300ms;
+}
+[data-tilt][data-fx-on] {
+  --lift: -5px;
+  transition-duration: 140ms, 300ms, 300ms;
+  box-shadow: 0 26px 44px -26px var(--glow-c, rgb(0 0 0 / 0.55));
+}
+[data-tilt="soft"][data-fx-on] {
+  --lift: 0px;
+}
+[data-tilt]::after,
+[data-spot]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(380px circle at var(--mx, 50%) var(--my, 50%), var(--spot), transparent 46%);
+  opacity: 0;
+  transition: opacity 300ms;
+}
+[data-tilt="soft"]::after {
+  background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 50%), rgb(255 255 255 / 0.12), transparent 50%);
+}
+[data-fx-on]::after {
+  opacity: 1;
+}
+/* tiles: only the light, and the border warms up */
+[data-spot] {
+  transition: border-color 300ms, transform 300ms var(--ease-out);
+}
+[data-spot][data-fx-on] {
+  border-color: color-mix(in srgb, var(--sky) 50%, var(--line));
+}
+
+/* the main call to action drifts toward the cursor */
+[data-magnet] {
+  translate: var(--tx, 0px) var(--ty, 0px);
+  transition: translate 400ms var(--ease-out), box-shadow 300ms, transform 180ms var(--ease-out);
+}
+
+/* gold actions: a shine runs across */
+:is(a, button)[class~="bg-gold"]:not([class~="absolute"]) {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+:is(a, button)[class~="bg-gold"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, rgb(255 255 255 / 0.6) 48%, transparent 66%);
+  transform: translateX(-130%);
+}
+:is(a, button)[class~="bg-gold"]:hover::after {
+  transform: translateX(130%);
+  transition: transform 700ms var(--ease-out);
+}
+:is(a, button)[class~="bg-gold"]:hover {
+  box-shadow: 0 14px 34px -12px var(--gold);
+}
+
+/* sky actions: a ring opens around them */
+:is(a, button)[class~="bg-sky"]:hover {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--sky) 28%, transparent);
+}
+
+/* outline buttons: colour rises from the bottom */
+:is(a, button)[class~="border-line"][class~="rounded-full"]:not([class~="absolute"]) {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+:is(a, button)[class~="border-line"][class~="rounded-full"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--sky) 14%, transparent);
+  transform: translateY(101%);
+  transition: transform 320ms var(--ease-out);
+}
+:is(a, button)[class~="border-line"][class~="rounded-full"]:hover::before {
+  transform: translateY(0);
+}
+:is(a, button)[class~="border-line"][class~="rounded-full"]:hover {
+  border-color: color-mix(in srgb, var(--sky) 45%, var(--line));
+}
+
+/* icon buttons: a springy twist */
+:is(a, button)[class~="place-items-center"] > svg {
+  transition: transform 420ms var(--ease-spring);
+}
+:is(a, button)[class~="place-items-center"]:hover > svg {
+  transform: rotate(-12deg) scale(1.18);
+}
+
+/* chips: a small hop */
+.fx-hop {
+  transition: translate 300ms var(--ease-spring), color 150ms;
+}
+.fx-hop:hover {
+  translate: 0 -2px;
+}
+
+/* table rows: tint plus a gold edge that slides in; the first cell nudges over */
 tbody tr {
-  transition: background-color 150ms ease-out;
+  transition: background-color 200ms;
+}
+tbody tr:hover {
+  background-color: color-mix(in srgb, var(--sky) 8%, transparent) !important;
+}
+tbody tr > :first-child {
+  box-shadow: inset 0 0 0 0 var(--gold);
+  transition: box-shadow 260ms var(--ease-out);
+}
+tbody tr:hover > :first-child {
+  box-shadow: inset 3px 0 0 0 var(--gold);
+}
+tbody tr > :first-child > * {
+  transition: translate 300ms var(--ease-out);
+}
+tbody tr:hover > :first-child > * {
+  translate: 3px 0;
+}
+
+/* avatars: pop and tilt, with a ring in their own colour */
+.fx-ring {
+  transition: transform 420ms var(--ease-spring), box-shadow 250ms;
+}
+.fx-ring:hover,
+tr:hover .fx-ring,
+a:hover .fx-ring,
+li:hover .fx-ring {
+  transform: scale(1.1) rotate(-6deg);
+  box-shadow: 0 0 0 2px var(--bg-raised), 0 0 0 4px var(--ring, var(--sky));
+}
+
+/* arrows inside links slide forward */
+.fx-arrow > svg {
+  opacity: 0;
+  translate: -6px 0;
+  transition: opacity 200ms, translate 300ms var(--ease-out);
+}
+.fx-arrow:hover > svg,
+.fx-arrow:focus-visible > svg {
+  opacity: 1;
+  translate: 0 0;
+}
+a:hover > svg.lucide-chevron-right {
+  translate: 3px 0;
+}
+svg.lucide-chevron-right {
+  transition: translate 250ms var(--ease-out);
+}
+
+/* the big gold number shimmers when you point at it */
+.fx-shimmer {
+  background: linear-gradient(110deg, var(--gold) 38%, #fff3c4 50%, var(--gold) 62%) 100% 0 / 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  transition: background-position 900ms var(--ease-out);
+}
+.fx-shimmer:hover {
+  background-position: 0 0;
+}
+
+/* ===================================================================
+   Page changes. Going down the menu, the new page rises in; going up, it drops in.
+   The menu itself never moves.
+   =================================================================== */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-old(.nav-down),
+::view-transition-old(.nav-up),
+::view-transition-old(.page-out) {
+  animation: vt-out 160ms ease-in both;
+}
+::view-transition-old(.nav-down) {
+  --vt-y: -18px;
+}
+::view-transition-old(.nav-up) {
+  --vt-y: 18px;
+}
+::view-transition-new(.nav-down),
+::view-transition-new(.nav-up),
+::view-transition-new(.page-in) {
+  animation: vt-in 420ms var(--ease-out) 70ms both;
+}
+::view-transition-new(.nav-down) {
+  --vt-y: 34px;
+}
+::view-transition-new(.nav-up) {
+  --vt-y: -34px;
+}
+@keyframes vt-out {
+  to {
+    opacity: 0;
+    transform: translateY(var(--vt-y, 0)) scale(0.99);
+    filter: blur(3px);
+  }
+}
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--vt-y, 12px));
+    filter: blur(4px);
+  }
 }
 
 .dot-grid {
@@ -184,9 +429,40 @@ tbody tr {
     animation: none;
   }
   button:not(:disabled):active,
-  [role="button"]:active,
   a[class*="rounded-full"]:active,
-  a[class*="rounded-xl"]:active {
+  a[class*="rounded-xl"]:active,
+  [data-tilt],
+  .fx-ring:hover,
+  tr:hover .fx-ring,
+  a:hover .fx-ring,
+  li:hover .fx-ring,
+  :is(a, button)[class~="place-items-center"]:hover > svg {
+    transform: none;
+  }
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* tiles: the number swells, or the icon bobs */
+.fx-count > :first-child {
+  display: inline-block;
+  transform-origin: left bottom;
+  transition: transform 420ms var(--ease-spring);
+}
+.fx-count:hover > :first-child {
+  transform: scale(1.1);
+}
+.fx-bob > :first-child {
+  transition: transform 460ms var(--ease-spring);
+}
+.fx-bob:hover > :first-child {
+  transform: translateY(-3px) rotate(-10deg) scale(1.08);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-count:hover > :first-child,
+  .fx-bob:hover > :first-child {
     transform: none;
   }
 }

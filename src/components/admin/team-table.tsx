@@ -61,7 +61,7 @@ export function TeamTable({ team }: { team: TeamRow[] }) {
                 initial={{ opacity: 0, x: -16 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: 0.1 + i * 0.06, duration: 0.45 }}
-                className="border-t border-line transition-colors hover:bg-bg/50"
+                className="border-t border-line"
               >
                 <td className="py-3.5">
                   <Link href={`/admin/members/${row.member.id}`} className="flex items-center gap-3 hover:text-sky">

@@ -94,8 +94,9 @@ function MyEmailsInner() {
                 aria-pressed={active}
                 aria-label={`${t.label}: ${t.value}. ${t.hint}`}
                 onClick={() => setView(t.view)}
+                data-spot
                 className={cn(
-                  "flex items-center gap-3 rounded-2xl border bg-raised p-3.5 text-left transition-[border-color,box-shadow,background-color] duration-150 hover:bg-fg/[0.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky",
+                  "fx-bob relative flex items-center gap-3 overflow-hidden rounded-2xl border bg-raised p-3.5 text-left transition-[border-color,box-shadow,background-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky",
                   active ? "border-sky ring-2 ring-sky/40" : "border-line",
                 )}
               >

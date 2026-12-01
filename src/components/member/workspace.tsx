@@ -123,7 +123,7 @@ export function Workspace() {
             </div>
           </div>
           <motion.button
-            whileHover={{ y: -2 }}
+            data-magnet
             whileTap={{ scale: 0.97 }}
             onClick={() => setAdding(true)}
             className="inline-flex h-11 items-center gap-2 rounded-full bg-gold px-5 font-semibold text-[#071a33] shadow-[0_10px_30px_-10px_var(--gold)]"
@@ -149,7 +149,7 @@ export function Workspace() {
                 key={f.key}
                 onClick={() => setFilter(f.key)}
                 className={cn(
-                  "relative isolate shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
+                  "fx-hop relative isolate shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
                   filter === f.key ? "text-[#071a33]" : "text-muted hover:text-fg",
                 )}
               >
@@ -176,9 +176,13 @@ export function Workspace() {
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.95 }}
                   transition={{ duration: 0.3, delay: Math.min(i * 0.03, 0.3), ease: [0.16, 1, 0.3, 1] }}
-                  whileHover={{ y: -4 }}
-                  className="group relative overflow-hidden rounded-2xl border border-line bg-raised p-5"
+                  className="[perspective:900px]"
                 >
+                  <div
+                    data-tilt
+                    className="group relative h-full overflow-hidden rounded-2xl border border-line bg-raised p-5 hover:border-[color:var(--glow-c)]"
+                    style={{ ["--glow-c" as string]: `color-mix(in srgb, ${TYPE_COLOR[s.partnerType]} 55%, transparent)` }}
+                  >
                   <span
                     aria-hidden
                     className="absolute -right-10 -top-10 size-28 rounded-full opacity-20 blur-2xl transition-opacity duration-300 group-hover:opacity-50"
@@ -256,6 +260,7 @@ export function Workspace() {
                   {s.refusal && (
                     <p className="relative mt-3 rounded-xl bg-coral/10 px-3 py-2 text-xs text-coral">“{s.refusal.details}”</p>
                   )}
+                  </div>
                 </motion.li>
               );
             })}
