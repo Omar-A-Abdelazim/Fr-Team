@@ -323,7 +323,7 @@ function PreviewPanel({ item, onClose }: { item: ScheduledEmail | null; onClose:
                 <X aria-hidden className="size-5" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto p-5">
+            <div className="flex-1 overflow-y-auto min-h-0 overscroll-contain p-5">
               <p className="whitespace-pre-line text-sm leading-relaxed break-words" dir="auto">
                 {item.body}
               </p>

@@ -177,7 +177,7 @@ export function SentCelebration({ count, onFinish }: Props) {
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_70%_60%_at_50%_42%,#12447a_0%,#0a2447_45%,#050f21_100%)]"
       />
 
-      <div className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-5 py-6 text-center">
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto overscroll-contain px-5 py-6 text-center">
         {/* stage */}
         {reduce ? (
           <div className="mb-5 grid size-16 place-items-center rounded-full bg-[#f5b83d] text-[#071a33]">

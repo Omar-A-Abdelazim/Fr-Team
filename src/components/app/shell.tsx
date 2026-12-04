@@ -216,7 +216,7 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
 
       <FxLayer />
       <main
-        className="relative z-[1] min-w-0 px-4 pb-28 pt-6 sm:px-8 lg:pb-12 lg:pt-10"
+        className="relative min-w-0 px-4 pb-28 pt-6 sm:px-8 lg:pb-12 lg:pt-10"
       >
         {/* The browser crossfades the old page into the new one; the menu order sets the direction. */}
         <ViewTransition

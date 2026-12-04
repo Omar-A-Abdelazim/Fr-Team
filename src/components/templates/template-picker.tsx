@@ -16,7 +16,7 @@ export function TemplatePicker({ open, onClose, onPick }: { open: boolean; onClo
       <div className="space-y-3 border-b border-line p-4 sm:p-5">
         <TemplateFilters q={q} setQ={setQ} kind={kind} setKind={setKind} autoFocus />
       </div>
-      <ul className="flex-1 space-y-2 overflow-y-auto p-4 sm:p-5">
+      <ul className="flex-1 space-y-2 overflow-y-auto min-h-0 overscroll-contain p-4 sm:p-5">
         {shown.map((t) => (
           <li key={t.id}>
             <button

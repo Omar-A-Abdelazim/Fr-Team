@@ -213,7 +213,7 @@ export function EmailPanel({
                 </button>
               </div>
 
-              <div className="flex-1 space-y-7 overflow-y-auto p-5">
+              <div className="flex-1 space-y-7 overflow-y-auto min-h-0 overscroll-contain p-5">
                 <Section title="Contact details">
                   <dl className="divide-y divide-line rounded-2xl border border-line bg-raised">
                     <ContactRow icon={Mail} label="Email" value={row.to} link={row.to ? `mailto:${row.to}` : undefined} copy />

@@ -10,6 +10,7 @@ import { setPainPoint, type SponsorPatch } from "@/lib/firebase/data";
 import { GROUP_LABEL, GROUP_OF, PARTNER_GROUPS } from "@/lib/scoring";
 import type { DuplicateFlag, EventTag, PartnerType, RefusalCategory, Sponsor, SponsorStatus } from "@/types";
 import { cn } from "@/lib/utils";
+import { useScrollLock } from "@/lib/use-scroll-lock";
 
 export type SponsorDraft = Pick<
   Sponsor,
@@ -169,6 +170,7 @@ export function AddSponsor({
   const [saving, setSaving] = useState(false);
   const [matches, setMatches] = useState<CompareMatch[]>([]);
   const reduce = !!useReducedMotion();
+  useScrollLock(open);
   const set = <K extends keyof SponsorDraft>(k: K) => (v: SponsorDraft[K]) => setD((p) => ({ ...p, [k]: v }));
 
   function close() {
@@ -223,7 +225,7 @@ export function AddSponsor({
               role="dialog"
               aria-modal="true"
               aria-labelledby="add-title"
-              className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-line bg-raised"
+              className="fixed right-0 top-0 z-50 flex h-dvh w-full max-w-md flex-col border-l border-line bg-raised"
               initial={reduce ? { opacity: 0 } : { x: "100%" }}
               animate={reduce ? { opacity: 1 } : { x: 0 }}
               exit={reduce ? { opacity: 0 } : { x: "100%" }}
@@ -254,7 +256,7 @@ export function AddSponsor({
                 ))}
               </ol>
 
-              <div className="flex-1 overflow-y-auto px-6 py-6">
+              <div className="flex-1 overflow-y-auto min-h-0 overscroll-contain px-6 py-6">
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={step}
@@ -418,6 +420,7 @@ export function EditSponsor({
   const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
   const reduce = !!useReducedMotion();
+  useScrollLock(!!sponsor);
 
   const valid = name.trim().length > 1 && events.length > 0 && (status !== "refused" || refusalCat !== "");
 
@@ -470,7 +473,7 @@ export function EditSponsor({
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-sponsor-title"
-            className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-line bg-raised"
+            className="fixed right-0 top-0 z-50 flex h-dvh w-full max-w-md flex-col border-l border-line bg-raised"
             initial={reduce ? { opacity: 0 } : { x: "100%" }}
             animate={reduce ? { opacity: 1 } : { x: 0 }}
             exit={reduce ? { opacity: 0 } : { x: "100%" }}
@@ -511,7 +514,7 @@ export function EditSponsor({
               ))}
             </ol>
 
-            <div className="flex-1 overflow-y-auto px-6 py-6">
+            <div className="flex-1 overflow-y-auto min-h-0 overscroll-contain px-6 py-6">
               <div className="space-y-5">
                 {step === 0 && (
                   <>

@@ -47,7 +47,7 @@ function EditorForm({ draft, onClose }: { draft: Draft; onClose: () => void }) {
 
   return (
     <>
-      <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+      <div className="flex-1 space-y-4 overflow-y-auto min-h-0 overscroll-contain p-4 sm:p-5">
         <label className="block">
           <span className="mb-1.5 block text-sm font-medium">Title</span>
           <input dir="auto" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} onBlur={() => setTouched((t) => ({ ...t, title: true }))} aria-invalid={touched.title && !!titleErr} className={cn(FIELD, "h-11")} />
@@ -152,7 +152,7 @@ export function TemplatesPage() {
 
       <Modal open={!!viewing} onClose={() => setViewing(null)} title={viewing?.title ?? ""} titleId="tpl-view-title" wide>
         {viewing && (
-          <div className="flex-1 space-y-3 overflow-y-auto p-4 sm:p-5">
+          <div className="flex-1 space-y-3 overflow-y-auto min-h-0 overscroll-contain p-4 sm:p-5">
             <div className="flex flex-wrap items-center gap-2">
               <KindChip kind={viewing.kind} />
               {viewing.builtIn && <span className="inline-flex h-6 items-center rounded-full bg-sky/15 px-2.5 text-xs font-semibold text-sky">Built-in</span>}
