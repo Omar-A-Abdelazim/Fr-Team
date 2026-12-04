@@ -62,7 +62,24 @@ export function AuthCard() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState<"google" | "email" | null>(null);
   const router = useRouter();
-  const { user, profile, signInGoogle, signInEmail, signUpEmail } = useAuth();
+  const { user, profile, signInGoogle, signInEmail, signUpEmail, resetPassword } = useAuth();
+  const [resetting, setResetting] = useState(false);
+
+  async function forgot() {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
+      toast.error("Type your email in the Email box first, then tap Forgot password.");
+      return;
+    }
+    setResetting(true);
+    try {
+      await resetPassword(email);
+      toast.success(`If ${email.trim()} has an account, a reset link is on its way. Check spam too.`);
+    } catch (e) {
+      toast.error(authErrorMessage(e));
+    } finally {
+      setResetting(false);
+    }
+  }
 
   useEffect(() => {
     if (user && profile) router.replace(profile.role === "admin" ? "/admin" : profile.role === "hr" ? "/hr/overview" : "/app");
@@ -159,6 +176,18 @@ export function AuthCard() {
           value={password}
           onChange={setPassword}
         />
+        {mode === "signin" && (
+          <div className="-mt-1 flex justify-end">
+            <button
+              type="button"
+              onClick={forgot}
+              disabled={resetting}
+              className="min-h-10 text-sm font-medium text-sky underline-offset-4 hover:underline disabled:opacity-60"
+            >
+              {resetting ? "Sending link…" : "Forgot password?"}
+            </button>
+          </div>
+        )}
         <button
           type="submit"
           disabled={busy !== null}

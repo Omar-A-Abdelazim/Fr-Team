@@ -6,6 +6,7 @@ import {
   onAuthStateChanged,
   sendEmailVerification,
   signInWithEmailAndPassword,
+  sendPasswordResetEmail,
   signInWithPopup,
   signOut as fbSignOut,
   updateProfile,
@@ -26,6 +27,8 @@ type AuthState = {
   signInGoogle: (mode: "signin" | "signup") => Promise<void>;
   signInEmail: (email: string, password: string) => Promise<void>;
   signUpEmail: (name: string, email: string, password: string) => Promise<void>;
+  /** Emails a link to set a new password (email-and-password accounts only). */
+  resetPassword: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -120,6 +123,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await updateProfile(cred.user, { displayName: name });
       sendEmailVerification(cred.user).catch(() => undefined);
       await createProfile(cred.user, name);
+    },
+    async resetPassword(email) {
+      await sendPasswordResetEmail(auth, email.trim());
     },
     async signOut() {
       const { clearDataCache } = await import("./data");
