@@ -37,6 +37,9 @@ import { useAllTemplates, type LibraryItem } from "@/components/templates/shared
 import { SentCelebration } from "@/components/fx/sent-celebration";
 import { ModeToggle, ScheduleForm, ScheduledDone, scheduleEmails, type SendMode } from "@/components/scheduled/schedule-panel";
 import { cn } from "@/lib/utils";
+import { EVENT_META, EVENT_TAGS, STATUS_META } from "@/lib/constants";
+import { GROUP_LABEL, GROUP_OF, PARTNER_GROUPS, type PointGroup } from "@/lib/scoring";
+import type { EventTag } from "@/types";
 import { HandEditor, type TextPair } from "@/components/emails/hand-editor";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
@@ -879,6 +882,9 @@ function RecipientsSection({
   const { profile } = useAuth();
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
+  const [ev, setEv] = useState<"all" | EventTag | "none">("all");
+  const [grp, setGrp] = useState<"all" | PointGroup>("all");
+  const [fresh, setFresh] = useState(false);
   const added = useMemo(() => new Set(targets.map((t) => t.sponsorId)), [targets]);
 
   const mine = useMemo(
@@ -892,8 +898,21 @@ function RecipientsSection({
     return mine
       .filter((s) => !added.has(s.id))
       .filter((s) => !n || s.name.toLowerCase().includes(n) || (s.email ?? "").toLowerCase().includes(n))
-      .slice(0, 60);
-  }, [mine, q, added]);
+      .filter((s) => ev === "all" || (ev === "none" ? !s.events?.length : !!s.events?.includes(ev)))
+      .filter((s) => grp === "all" || GROUP_OF[s.partnerType] === grp)
+      .filter((s) => !fresh || s.status === "not_contacted");
+  }, [mine, q, added, ev, grp, fresh]);
+  const pickable = matches.filter((s) => !!s.email);
+  const allOn = pickable.length > 0 && pickable.every((s) => picked.includes(s.id));
+  function toggleAll() {
+    const ids = new Set(pickable.map((s) => s.id));
+    setPicked((p) => (allOn ? p.filter((x) => !ids.has(x)) : [...new Set([...p, ...ids])]));
+  }
+  const chip = (on: boolean) =>
+    cn(
+      "shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition-colors duration-150",
+      on ? "border-transparent bg-sky text-[#071a33]" : "border-line text-muted hover:text-fg",
+    );
 
   function addPicked() {
     const rows = mine
@@ -945,7 +964,37 @@ function RecipientsSection({
               />
             </span>
           </Field>
-          <ul className="mt-3 max-h-56 divide-y divide-line overflow-y-auto rounded-xl border border-line bg-raised">
+          <div className="mt-3 space-y-2" role="group" aria-label="Filter sponsors">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="w-14 shrink-0 text-xs font-medium text-muted">Event</span>
+              {(["all", ...EVENT_TAGS, "none"] as const).map((k) => (
+                <button key={k} type="button" aria-pressed={ev === k} onClick={() => setEv(k)} className={chip(ev === k)}>
+                  {k === "all" ? "All" : k === "none" ? "Not set" : EVENT_META[k].label}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="w-14 shrink-0 text-xs font-medium text-muted">Type</span>
+              {(["all", ...PARTNER_GROUPS] as const).map((k) => (
+                <button key={k} type="button" aria-pressed={grp === k} onClick={() => setGrp(k)} className={chip(grp === k)}>
+                  {k === "all" ? "All" : GROUP_LABEL[k]}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="w-14 shrink-0 text-xs font-medium text-muted">Status</span>
+              <button type="button" aria-pressed={!fresh} onClick={() => setFresh(false)} className={chip(!fresh)}>All</button>
+              <button type="button" aria-pressed={fresh} onClick={() => setFresh(true)} className={chip(fresh)}>{STATUS_META.not_contacted.label} only</button>
+            </div>
+          </div>
+          <div className="mt-3 flex items-center justify-between gap-3 px-1">
+            <label className={cn("flex min-h-10 items-center gap-2.5 text-sm font-semibold", pickable.length ? "cursor-pointer" : "cursor-not-allowed opacity-50")}>
+              <input type="checkbox" disabled={!pickable.length} checked={allOn} onChange={toggleAll} className="size-4 accent-[var(--sky)]" />
+              Select all ({pickable.length})
+            </label>
+            <span className="text-xs text-muted">{picked.length} selected</span>
+          </div>
+          <ul className="mt-1 max-h-72 divide-y divide-line overflow-y-auto rounded-xl border border-line bg-raised">
             {matches.length === 0 && <li className="px-4 py-3 text-sm text-muted">No sponsors match.</li>}
             {matches.map((s) => {
               const noEmail = !s.email;
@@ -967,7 +1016,8 @@ function RecipientsSection({
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{s.name}</span>
                       <span className="block truncate text-xs text-muted">
-                        {noEmail ? "No email saved — add it in My sponsors" : s.email}
+                        {noEmail ? "No email saved. Add it from the edit button in My sponsors" : s.email}
+                        {s.events?.length ? ` · ${s.events.map((t) => EVENT_META[t].short).join(", ")}` : ""}
                       </span>
                     </span>
                   </label>

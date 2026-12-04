@@ -4,21 +4,22 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { X } from "lucide-react";
 import { useState } from "react";
 import { DuplicateCompareDialog, type CompareMatch } from "@/components/sponsors/duplicate-compare-dialog";
-import { PAIN_PRESETS, REFUSAL_LABELS, STATUS_META, STATUSES, TYPE_COLOR } from "@/lib/constants";
+import { EVENT_META, EVENT_TAGS, PAIN_PRESETS, REFUSAL_LABELS, STATUS_META, STATUSES, TYPE_COLOR } from "@/lib/constants";
 import { findDuplicates, formatMatchedFields } from "@/lib/duplicates";
 import { setPainPoint, type SponsorPatch } from "@/lib/firebase/data";
 import { GROUP_LABEL, GROUP_OF, PARTNER_GROUPS } from "@/lib/scoring";
-import type { DuplicateFlag, PartnerType, RefusalCategory, Sponsor, SponsorStatus } from "@/types";
+import type { DuplicateFlag, EventTag, PartnerType, RefusalCategory, Sponsor, SponsorStatus } from "@/types";
 import { cn } from "@/lib/utils";
 
 export type SponsorDraft = Pick<
   Sponsor,
   "name" | "partnerType" | "website" | "email" | "phone" | "facebook" | "instagram" | "linkedin" | "description"
-> & { painPoint?: string };
+> & { painPoint?: string; events: EventTag[] };
 
 const EMPTY: SponsorDraft = {
   name: "",
   partnerType: "Fund",
+  events: [],
   website: "",
   email: "",
   phone: "",
@@ -84,6 +85,35 @@ function PainPointField({
           className="w-full rounded-xl border border-line bg-bg p-3.5 outline-none focus:border-sky"
         />
       </label>
+    </fieldset>
+  );
+}
+
+/** Which events the company suits. Pick one or both. */
+function EventField({ value, onChange }: { value: EventTag[]; onChange: (v: EventTag[]) => void }) {
+  return (
+    <fieldset>
+      <legend className="text-sm font-medium">Good for which event?</legend>
+      <p className="mb-2 mt-1 text-xs text-muted">Pick one or both. Catering, for example, fits the kids event and later events too.</p>
+      <div className="flex flex-wrap gap-2">
+        {EVENT_TAGS.map((t) => {
+          const on = value.includes(t);
+          return (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onChange(on ? value.filter((x) => x !== t) : [...value, t])}
+              className={cn(
+                "rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors duration-150",
+                on ? "border-transparent bg-sky text-[#071a33]" : "border-line text-muted hover:text-fg",
+              )}
+            >
+              {EVENT_META[t].label}
+            </button>
+          );
+        })}
+      </div>
     </fieldset>
   );
 }
@@ -173,7 +203,7 @@ export function AddSponsor({
     void save(null);
   }
 
-  const canNext = step === 1 ? d.name.trim().length > 1 : true;
+  const canNext = step === 1 ? d.name.trim().length > 1 && d.events.length > 0 : true;
 
   return (
     <>
@@ -257,6 +287,7 @@ export function AddSponsor({
                             ))}
                           </div>
                         </fieldset>
+                        <EventField value={d.events} onChange={set("events")} />
                       </>
                     )}
                     {step === 2 && (
@@ -352,18 +383,22 @@ export function AddSponsor({
 }
 
 /**
- * Edit drawer for admins (shares the same layout & fields as Log a sponsor, plus status & refusal reason).
+ * Edit drawer (same fields as Log a sponsor). Admins also get status & refusal reason;
+ * members (`memberMode`) edit the details of their own entries and change status from the card.
  * Mount with `key={sponsor?.id ?? "closed"}` so state initializes cleanly from `sponsor`.
  */
 export function EditSponsor({
   sponsor,
   onClose,
   onSave,
+  memberMode = false,
 }: {
   sponsor: Sponsor | null;
   onClose: () => void;
   onSave: (patch: SponsorPatch) => Promise<boolean>;
+  memberMode?: boolean;
 }) {
+  const [events, setEvents] = useState<EventTag[]>(sponsor?.events ?? []);
   const [name, setName] = useState(sponsor?.name ?? "");
   const [partnerType, setPartnerType] = useState<PartnerType>(sponsor ? GROUP_OF[sponsor.partnerType] : "Fund");
   const [website, setWebsite] = useState(sponsor?.website ?? "");
@@ -383,14 +418,16 @@ export function EditSponsor({
   const [saving, setSaving] = useState(false);
   const reduce = !!useReducedMotion();
 
-  const valid = name.trim().length > 1 && (status !== "refused" || refusalCat !== "");
+  const valid = name.trim().length > 1 && events.length > 0 && (status !== "refused" || refusalCat !== "");
 
   async function submit() {
     if (!valid) return;
     setSaving(true);
-    const ok = await onSave({
+    const details: SponsorPatch = { name, partnerType, events, website, email, phone, facebook, instagram, linkedin, description };
+    const ok = await onSave(memberMode ? details : {
       name,
       partnerType,
+      events,
       website,
       email,
       phone,
@@ -443,7 +480,7 @@ export function EditSponsor({
                 <h2 id="edit-sponsor-title" className="truncate font-display text-xl font-bold">
                   Edit {sponsor.name}
                 </h2>
-                <p className="text-xs text-muted">Logged by {sponsor.ownerName}</p>
+                <p className="text-xs text-muted">{memberMode ? "Fix anything you entered wrong" : `Logged by ${sponsor.ownerName}`}</p>
               </div>
               <button
                 type="button"
@@ -498,6 +535,7 @@ export function EditSponsor({
                         ))}
                       </div>
                     </fieldset>
+                    <EventField value={events} onChange={setEvents} />
                   </>
                 )}
                 {step === 1 && (
@@ -522,6 +560,7 @@ export function EditSponsor({
                         className="w-full rounded-xl border border-line bg-bg p-3.5 outline-none focus:border-sky"
                       />
                     </label>
+                    {!memberMode && (<>
                     <label className="block">
                       <span className="mb-1.5 block text-sm font-medium">Status</span>
                       <select
@@ -578,6 +617,7 @@ export function EditSponsor({
                         </label>
                       </div>
                     )}
+                    </>)}
                   </>
                 )}
               </div>

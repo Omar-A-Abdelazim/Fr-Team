@@ -1,4 +1,10 @@
-import type { PartnerType, RefusalCategory, SponsorStatus } from "@/types";
+import type { EventTag, PartnerType, RefusalCategory, SponsorStatus } from "@/types";
+
+export const EVENT_META: Record<EventTag, { label: string; short: string }> = {
+  kids: { label: "Kids event", short: "Kids" },
+  upcoming: { label: "Other upcoming events", short: "Upcoming" },
+};
+export const EVENT_TAGS = Object.keys(EVENT_META) as EventTag[];
 
 export const POINTS: Record<PartnerType, number> = {
   Fund: 5,

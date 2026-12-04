@@ -1,3 +1,6 @@
+/** Which events a sponsor fits: the kids event now, or other events later. */
+export type EventTag = "kids" | "upcoming";
+
 export type PartnerType = "Fund" | "Catering" | "Host" | "Courses" | "Technical" | "Logistics";
 
 export type SponsorStatus =
@@ -42,6 +45,8 @@ export type Sponsor = {
   ownerName: string;
   name: string;
   partnerType: PartnerType;
+  /** Events this company suits. Missing on entries logged before the field existed. */
+  events?: EventTag[];
   facebook: string;
   instagram: string;
   linkedin: string;

@@ -2,17 +2,17 @@
 
 import confetti from "canvas-confetti";
 import { AnimatePresence, motion } from "framer-motion";
-import { BadgeCheck, Globe, Plus, Search, ChevronDown } from "lucide-react";
+import { BadgeCheck, Globe, Pencil, Plus, Search, ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/shell";
 import { Scoreboard, WinsTicker } from "@/components/member/scoreboard";
 import { Today } from "@/components/member/today";
-import { AddSponsor } from "@/components/member/add-sponsor";
+import { AddSponsor, EditSponsor } from "@/components/member/add-sponsor";
 import { RefusalDialog } from "@/components/member/refusal-dialog";
-import { STATUS_META, STATUSES, TYPE_COLOR } from "@/lib/constants";
+import { EVENT_META, STATUS_META, STATUSES, TYPE_COLOR } from "@/lib/constants";
 import { useAuth } from "@/lib/firebase/auth-context";
-import { createSponsor, setStatus, useMembers, useSponsors } from "@/lib/firebase/data";
+import { adminUpdateSponsor, createSponsor, setStatus, useMembers, useSponsors } from "@/lib/firebase/data";
 import { COLLECT_POINTS, DEAL_POINTS, GROUP_OF, REFUSAL_POINTS, formatScoreBreakdown, scoreOf, typeLabel } from "@/lib/scoring";
 import type { Sponsor, SponsorStatus } from "@/types";
 import { cn } from "@/lib/utils";
@@ -66,6 +66,7 @@ export function Workspace() {
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
   const [refusing, setRefusing] = useState<Sponsor | null>(null);
+  const [editing, setEditing] = useState<Sponsor | null>(null);
 
   const mine = sponsors.filter((s) => s.ownerId === CURRENT_USER_ID);
 
@@ -205,6 +206,17 @@ export function Workspace() {
                         {scope === "team" && ` · ${s.ownerName}`}
                       </p>
                     </div>
+                    {editable && (
+                      <button
+                        type="button"
+                        onClick={() => setEditing(s)}
+                        aria-label={`Edit ${s.name}`}
+                        title="Edit details"
+                        className="grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-fg/10 hover:text-fg"
+                      >
+                        <Pencil className="size-4" />
+                      </button>
+                    )}
                     {sc.total > 0 && (
                       <span
                         title={formatScoreBreakdown(sc)}
@@ -216,6 +228,15 @@ export function Workspace() {
                   </div>
 
                   {s.description && <p className="relative mt-3 line-clamp-1 text-sm text-muted">{s.description}</p>}
+                  {s.events && s.events.length > 0 && (
+                    <div className="relative mt-3 flex flex-wrap gap-1.5">
+                      {s.events.map((t) => (
+                        <span key={t} className="rounded-full border border-sky/40 px-2 py-0.5 text-[11px] font-semibold text-sky">
+                          {EVENT_META[t].short}
+                        </span>
+                      ))}
+                    </div>
+                  )}
 
                   <div className="relative mt-4 flex items-center justify-between gap-2">
                     {editable ? (
@@ -306,6 +327,24 @@ export function Workspace() {
             return true;
           } catch (e) {
             toast.error(e instanceof Error ? e.message : "Couldn't save. Try again.");
+            return false;
+          }
+        }}
+      />
+
+      <EditSponsor
+        key={editing?.id ?? "closed"}
+        sponsor={editing}
+        memberMode
+        onClose={() => setEditing(null)}
+        onSave={async (patch) => {
+          if (!editing) return false;
+          try {
+            await adminUpdateSponsor(editing.id, patch, me.id);
+            toast.success(`${patch.name?.trim() || editing.name} updated`);
+            return true;
+          } catch {
+            toast.error("Couldn't save your changes. Try again.");
             return false;
           }
         }}

@@ -21,7 +21,7 @@ import { useEffect, useState } from "react";
 import { db } from "./client";
 import { COLLECT_POINTS, GROUP_OF } from "@/lib/scoring";
 import type { HrNote, HrRecord, HrStats } from "@/lib/hr";
-import type { DuplicateFlag, Member, PartnerType, Refusal, RefusalCategory, Sponsor, SponsorStatus } from "@/types";
+import type { DuplicateFlag, EventTag, Member, PartnerType, Refusal, RefusalCategory, Sponsor, SponsorStatus } from "@/types";
 
 export type { DuplicateFlag };
 
@@ -96,7 +96,7 @@ export function useMembers(enabled = true) {
 export type NewSponsor = Pick<
   Sponsor,
   "name" | "partnerType" | "website" | "email" | "phone" | "facebook" | "instagram" | "linkedin" | "description"
-> & { painPoint?: string };
+> & { painPoint?: string; events?: EventTag[] };
 
 /**
  * New sponsors count immediately (even when flagged as a possible different company after a contact match,
@@ -147,6 +147,7 @@ export async function setStatus(id: string, status: SponsorStatus, by: string, r
 export type SponsorPatch = {
   name?: string;
   partnerType?: PartnerType;
+  events?: EventTag[];
   website?: string;
   email?: string;
   phone?: string;
@@ -158,7 +159,7 @@ export type SponsorPatch = {
   refusal?: Refusal | null;
 };
 
-/** Admin only: edit any sponsor's details, status, or refusal reason. */
+/** Edit a sponsor's details, status, or refusal reason. Admins can edit any entry; members only their own (rules enforce it). */
 export async function adminUpdateSponsor(
   id: string,
   patch: SponsorPatch,
@@ -170,6 +171,7 @@ export async function adminUpdateSponsor(
   };
   if (patch.name !== undefined) update.name = patch.name.trim();
   if (patch.partnerType !== undefined) update.partnerType = patch.partnerType;
+  if (patch.events !== undefined) update.events = patch.events;
   if (patch.website !== undefined) update.website = patch.website.trim();
   if (patch.email !== undefined) update.email = patch.email.trim();
   if (patch.phone !== undefined) update.phone = patch.phone.trim();
