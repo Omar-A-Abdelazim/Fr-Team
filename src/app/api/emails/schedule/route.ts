@@ -72,7 +72,7 @@ export async function POST(req: Request) {
           ...c,
           senderId: me.uid,
           senderName: me.name,
-          senderEmail: me.email,
+          senderEmail: me.replyEmail,
           attachments,
           sendAt,
           status: "scheduled",

@@ -10,6 +10,8 @@ export type Caller = {
   token: string;
   name: string;
   email: string;
+  /** Where sponsors reply and what the signature shows: the member's chosen email, else the sign-in email. */
+  replyEmail: string;
   role: "member" | "admin" | "hr";
   position: string;
   phone: string;
@@ -56,6 +58,7 @@ export async function callerFromToken(token: string, opts: { admin?: boolean; hr
     role,
     name: f.name?.stringValue ?? "",
     email: f.email?.stringValue ?? "",
+    replyEmail: (f.contactEmail?.stringValue || f.email?.stringValue) ?? "",
     position: f.position?.stringValue ?? "",
     phone: f.phone?.stringValue ?? "",
   };

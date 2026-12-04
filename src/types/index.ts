@@ -82,6 +82,8 @@ export type Member = {
   /** Shown in email signatures, e.g. "Head of Fundraising". */
   position?: string;
   phone?: string;
+  /** Email sponsors see in the signature and reply to. Empty means the sign-in email. */
+  contactEmail?: string;
   /** false while waiting for an admin; missing on accounts created before approvals existed */
   approved?: boolean;
   rejected?: boolean;

@@ -138,7 +138,7 @@ async function handle(req: Request) {
   const signature = [
     me.name || "FR team",
     me.position ? `${me.position}, IEEE MET Student Branch` : "Fundraising team, IEEE MET Student Branch",
-    [me.email, me.phone].filter(Boolean).join(" · "),
+    [me.replyEmail, me.phone].filter(Boolean).join(" · "),
   ].join("\n");
 
   // Step 2: turn the company's pain point into the hook the email opens with.

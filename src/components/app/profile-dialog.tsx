@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/firebase/auth-context";
 import { updateMyProfile } from "@/lib/firebase/data";
 
 const PHONE_RE = /^[\d\s+-]{8,20}$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const field = "h-11 w-full rounded-xl border bg-bg px-3 outline-none focus:border-sky";
 
 function Form({ onClose }: { onClose: () => void }) {
@@ -14,19 +15,22 @@ function Form({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState(profile?.name ?? "");
   const [position, setPosition] = useState(profile?.position ?? "");
   const [phone, setPhone] = useState(profile?.phone ?? "");
-  const [touched, setTouched] = useState({ name: false, phone: false });
+  const [mail, setMail] = useState(profile?.contactEmail || profile?.email || "");
+  const [touched, setTouched] = useState({ name: false, phone: false, mail: false });
   const [busy, setBusy] = useState(false);
 
   const nameErr = name.trim().length < 2 ? "Enter your full name (at least 2 characters)." : "";
+  const mailErr = !EMAIL_RE.test(mail.trim()) ? "Enter a valid email, like name@gmail.com." : "";
   const phoneErr = phone.trim() && !PHONE_RE.test(phone.trim()) ? "Use 8 to 20 digits, spaces, + or -." : "";
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    setTouched({ name: true, phone: true });
-    if (nameErr || phoneErr || !profile) return;
+    setTouched({ name: true, phone: true, mail: true });
+    if (nameErr || phoneErr || mailErr || !profile) return;
     setBusy(true);
     try {
-      await updateMyProfile(profile.id, { name, position, phone });
+      const m = mail.trim().toLowerCase();
+      await updateMyProfile(profile.id, { name, position, phone, contactEmail: m === profile.email.toLowerCase() ? "" : m });
       toast.success("Profile saved");
       onClose();
     } catch {
@@ -92,12 +96,23 @@ function Form({ onClose }: { onClose: () => void }) {
         )}
       </label>
 
-      <div className="mt-4">
-        <span className="mb-1.5 block text-sm font-medium">Email</span>
-        <p className="flex h-11 items-center truncate rounded-xl border border-line px-3 text-muted" aria-label="Email, read only">
-          {profile?.email}
-        </p>
-      </div>
+      <label className="mt-4 block">
+        <span className="mb-1.5 block text-sm font-medium">Email in your signature</span>
+        <input
+          type="email"
+          value={mail}
+          onChange={(e) => setMail(e.target.value)}
+          onBlur={() => setTouched((t) => ({ ...t, mail: true }))}
+          autoComplete="email"
+          dir="ltr"
+          aria-invalid={touched.mail && !!mailErr}
+          aria-describedby="pf-mail-help"
+          className={`${field} ${touched.mail && mailErr ? "border-coral" : "border-line"}`}
+        />
+        <span id="pf-mail-help" className={`mt-1 block text-xs ${touched.mail && mailErr ? "text-coral" : "text-muted"}`}>
+          {touched.mail && mailErr ? mailErr : `Sponsors see it and reply to it. You still sign in with ${profile?.email}.`}
+        </span>
+      </label>
 
       <div className="mt-6 flex justify-end gap-3">
         <button type="button" onClick={onClose} className="h-11 rounded-xl border border-line px-5 font-semibold hover:bg-fg/5">

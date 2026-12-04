@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  getDocs,
   deleteDoc,
   getDoc,
   setDoc,
@@ -363,8 +364,22 @@ export function linkEmails(emails: EmailLog[], sponsors: Sponsor[]): EmailLog[] 
 }
 
 /** Lets a member edit how they appear (name, position, phone). Role and approval stay admin-only. */
-export async function updateMyProfile(uid: string, p: { name: string; position: string; phone: string }) {
-  await updateDoc(doc(db, "users", uid), { name: p.name.trim(), position: p.position.trim(), phone: p.phone.trim() });
+export async function updateMyProfile(uid: string, p: { name: string; position: string; phone: string; contactEmail: string }) {
+  await updateDoc(doc(db, "users", uid), {
+    name: p.name.trim(),
+    position: p.position.trim(),
+    phone: p.phone.trim(),
+    contactEmail: p.contactEmail.trim().toLowerCase(),
+  });
+  // Keep the name on the member's own sponsors in step with the profile.
+  const name = p.name.trim();
+  const mine = await getDocs(query(collection(db, "sponsors"), where("ownerId", "==", uid)));
+  const stale = mine.docs.filter((d) => d.data().ownerName !== name);
+  for (let i = 0; i < stale.length; i += 400) {
+    const batch = writeBatch(db);
+    stale.slice(i, i + 400).forEach((d) => batch.update(d.ref, { ownerName: name }));
+    await batch.commit();
+  }
 }
 
 export type BranchFacts = { facts: string; updatedBy?: string };

@@ -115,8 +115,8 @@ export async function POST(req: Request) {
       const info = await transport.sendMail({
         from: { name: fromName, address: user },
         to,
-        replyTo: me.email ? { name: me.name, address: me.email } : undefined,
-        bcc: me.email || undefined, // sender keeps a copy in their own inbox
+        replyTo: me.replyEmail ? { name: me.name, address: me.replyEmail } : undefined,
+        bcc: me.replyEmail || undefined, // sender keeps a copy in their own inbox
         subject,
         text,
         attachments,
