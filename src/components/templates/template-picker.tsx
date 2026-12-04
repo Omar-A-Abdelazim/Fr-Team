@@ -29,7 +29,7 @@ export function TemplatePicker({ open, onClose, onPick }: { open: boolean; onClo
                 <KindChip kind={t.kind} />
                 {t.builtIn && <span className="inline-flex h-6 items-center rounded-full bg-sky/15 px-2.5 text-xs font-semibold text-sky">Built-in</span>}
               </span>
-              <span dir="auto" className="mt-1.5 line-clamp-3 block whitespace-pre-line break-words text-xs leading-relaxed text-muted">{t.body}</span>
+              <span dir="auto" className="mt-1.5 line-clamp-3 whitespace-pre-line break-words text-xs leading-relaxed text-muted">{t.body}</span>
             </button>
           </li>
         ))}
