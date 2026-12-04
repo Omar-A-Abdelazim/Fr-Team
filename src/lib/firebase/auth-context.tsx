@@ -125,6 +125,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await createProfile(cred.user, name);
     },
     async resetPassword(email) {
+      // FR Hub's own designed email first; Firebase's plain one if the server can't send it
+      try {
+        const res = await fetch("/api/auth/reset", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: email.trim() }),
+        });
+        if (res.status === 400) throw new AuthFlowError("auth/invalid-email");
+        const j = (await res.json()) as { ok?: boolean };
+        if (j.ok) return;
+      } catch (e) {
+        if (e instanceof AuthFlowError) throw e;
+      }
       await sendPasswordResetEmail(auth, email.trim());
     },
     async signOut() {
@@ -156,6 +169,8 @@ const MESSAGES: Record<string, string> = {
   "auth/network-request-failed": "Can't reach the server. Check your connection and try again.",
   "auth/too-many-requests": "Too many attempts. Wait a minute and try again.",
   "auth/unauthorized-domain": "This site's address isn't allowed in Firebase yet. Add it under Authentication → Settings → Authorized domains.",
+  "auth/expired-action-code": "This reset link has expired. Ask for a new one from the sign-in page.",
+  "auth/invalid-action-code": "This reset link was already used or is broken. Ask for a new one from the sign-in page.",
   "auth/operation-not-allowed": "This sign-in method is turned off in Firebase. Turn it on under Authentication → Sign-in method.",
 };
 

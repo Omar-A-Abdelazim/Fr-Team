@@ -23,7 +23,8 @@ export async function serviceToken(): Promise<string> {
   const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
   const unsigned = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({
     iss: email,
-    scope: "https://www.googleapis.com/auth/datastore",
+    // datastore for Firestore; cloud-platform covers Firebase Auth (password reset links)
+    scope: "https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/cloud-platform",
     aud: "https://oauth2.googleapis.com/token",
     iat: now,
     exp: now + 3600,

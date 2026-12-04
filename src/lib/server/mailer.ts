@@ -42,6 +42,15 @@ export async function sendFromTeamGmail(m: {
   }
 }
 
+/** Sends a designed (HTML) system email from the team Gmail, e.g. password resets. */
+export async function sendSystemEmail(m: { to: string; subject: string; text: string; html: string }) {
+  const user = process.env.GMAIL_USER;
+  const pass = process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, "");
+  if (!user || !pass) throw new Error("Gmail isn't set up");
+  const transport = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user, pass } });
+  await transport.sendMail({ from: { name: "FR Hub | IEEE MET", address: user }, to: m.to, subject: m.subject, text: m.text, html: m.html });
+}
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const validEmail = (v: string) => EMAIL_RE.test(v) && v.length <= 254;
 
