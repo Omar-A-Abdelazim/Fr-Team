@@ -114,6 +114,7 @@ function EventField({ value, onChange }: { value: EventTag[]; onChange: (v: Even
           );
         })}
       </div>
+      {value.length === 0 && <p className="mt-2 text-xs text-coral">Pick at least one event to save.</p>}
     </fieldset>
   );
 }
