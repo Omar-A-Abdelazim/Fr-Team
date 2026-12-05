@@ -1,7 +1,7 @@
 // Team mails: the six emails HR and the admins send to FR members. Shared by the page (preview) and the server (sending),
 // so the preview is exactly what lands in the inbox. Pure functions only.
 
-export type TeamMailId = "new_task" | "mails_task" | "deadline_close" | "deadline_now" | "meeting" | "warning";
+export type TeamMailId = "new_task" | "mails_task" | "deadline" | "meeting" | "warning";
 export type Focus = "collect" | "emails";
 export type Tone = "info" | "warn" | "urgent";
 
@@ -88,45 +88,24 @@ export const MAIL_DEFS: MailDef[] = [
     },
   },
   {
-    id: "deadline_close",
-    title: "Deadline is close",
-    blurb: "A nudge for people who haven't finished yet.",
+    id: "deadline",
+    title: "Deadline reminder",
+    blurb: "Reminds people who haven't finished yet.",
     goesTo: "Members who haven't finished (you pick the task)",
     emoji: "⏳",
-    badge: "DEADLINE SOON",
+    badge: "DEADLINE",
     tone: "warn",
     audience: "progress",
     rule: "unfinished",
     askFocus: true,
-    fields: [{ key: "deadline", label: "Deadline", placeholder: "Wednesday, 10:00 PM", required: true }],
+    fields: [{ key: "deadline", label: "Deadline", placeholder: "Tonight, 10:00 PM", required: true }],
     details: [["Task", "focus"], ["Deadline", "deadline"]],
     button: "auto",
     defaults: {
-      subject: "Deadline is close: {focus}",
-      heading: "The deadline is close",
-      body: "The deadline for {focus} is coming up. {status}\n\nIf something is stopping you, tell {sender} today.",
+      subject: "Deadline reminder: {focus}",
+      heading: "Deadline reminder",
+      body: "The deadline for {focus} is {deadline}. {status}\n\nIf something is stopping you, tell {sender} as soon as you can.",
       button: "Open FR Hub",
-    },
-  },
-  {
-    id: "deadline_now",
-    title: "Deadline reached",
-    blurb: "The time is up. Last call for people still working.",
-    goesTo: "Members who haven't finished (you pick the task)",
-    emoji: "⏰",
-    badge: "DEADLINE",
-    tone: "urgent",
-    audience: "progress",
-    rule: "unfinished",
-    askFocus: true,
-    fields: [],
-    details: [["Task", "focus"]],
-    button: "auto",
-    defaults: {
-      subject: "The deadline is here: {focus}",
-      heading: "The deadline is here",
-      body: "The deadline for {focus} has arrived. {status}\n\nFinish what's left now. If you can't, tell {sender} so we can plan around it.",
-      button: "Finish now",
     },
   },
   {
