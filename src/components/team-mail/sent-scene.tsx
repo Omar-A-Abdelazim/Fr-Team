@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Check } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { C as MC, Chain, Head, type Mood as HeadMood } from "@/components/brand/mascot";
 
 // A short cartoon that plays after a team mail goes out: one little scene per kind of mail.
 // Drawn on a fixed 400x220 stage and scaled to fit. Taps, Escape or the timer close it.
@@ -11,10 +12,6 @@ import { createPortal } from "react-dom";
 const W = 400;
 const H = 220;
 const GROUND = 188;
-const SKIN = "#f3c7a0";
-const HAIR = "#14233f";
-const SHIRT = "#4cc3f2";
-const PANTS = "#1c3d73";
 const GOLD = "#ffc934";
 const RED = "#f0524f";
 
@@ -22,58 +19,45 @@ const loop = { repeat: Infinity, repeatType: "reverse" as const, ease: "easeInOu
 const fill = { transformBox: "fill-box" as const };
 
 type Mood = "calm" | "wide" | "dead";
+const MOOD: Record<Mood, HeadMood> = { calm: "cool", wide: "shock", dead: "ko" };
 
-/** The teammate. Origin is the middle of the feet. Pass `legs="run"` for a sprint, "none" when seated. */
+/** The FR guy from the logo, full body. Origin is the middle of the feet. `legs="none"` is for sitting. */
 function Guy({ mood = "calm", legs = "stand", sweat = false, arms = 0 }: { mood?: Mood; legs?: "stand" | "run" | "none"; sweat?: boolean; arms?: number }) {
+  const run = legs === "run";
   return (
-    <g>
+    <g transform="scale(1.2)">
       {legs !== "none" &&
         [-1, 1].map((s) => (
-          <motion.rect
+          <motion.g
             key={s}
-            x={s * 6 - 4}
-            y={-40}
-            width={8}
-            height={40}
-            rx={4}
-            fill={PANTS}
             style={{ ...fill, originX: 0.5, originY: 0 }}
-            animate={legs === "run" ? { rotate: s > 0 ? [-38, 38] : [38, -38] } : { rotate: 0 }}
-            transition={legs === "run" ? { duration: 0.18, ...loop } : undefined}
-          />
+            animate={run ? { rotate: s > 0 ? [-38, 38] : [38, -38] } : { rotate: 0 }}
+            transition={run ? { duration: 0.18, ...loop } : undefined}
+          >
+            <rect x={s * 6.5 - 4.5} y={-40} width={9} height={38} rx={4} fill="#1c3d73" />
+            <rect x={s * 6.5 - 5.5} y={-4} width={13} height={6} rx={3} fill="#f4f7fb" />
+            <rect x={s * 6.5 - 5.5} y={0} width={13} height={2} rx={1} fill="#c9d4e3" />
+          </motion.g>
         ))}
-      <rect x={-13} y={-74} width={26} height={38} rx={9} fill={SHIRT} />
       {[-1, 1].map((s) => (
-        <motion.rect
+        <motion.g
           key={s}
-          x={s * 15 - 3.5}
-          y={-70}
-          width={7}
-          height={28}
-          rx={3.5}
-          fill={SHIRT}
           style={{ ...fill, originX: 0.5, originY: 0 }}
-          animate={{ rotate: legs === "run" ? (s > 0 ? [-50, 50] : [50, -50]) : s * (14 - arms) }}
-          transition={legs === "run" ? { duration: 0.18, ...loop } : { duration: 0.2 }}
-        />
+          animate={{ rotate: run ? (s > 0 ? [-50, 50] : [50, -50]) : s * (14 - arms) }}
+          transition={run ? { duration: 0.18, ...loop } : { duration: 0.2 }}
+        >
+          <rect x={s * 16 - 4} y={-72} width={8} height={18} rx={4} fill={MC.teeDark} />
+          <rect x={s * 16 - 3.4} y={-56} width={6.8} height={13} rx={3.4} fill={MC.skin} />
+        </motion.g>
       ))}
-      <circle cx={0} cy={-90} r={16} fill={SKIN} />
-      <path d="M-16 -92 C-16 -112 16 -112 16 -92 C10 -100 -6 -102 -16 -92Z" fill={HAIR} />
-      {mood === "dead" ? (
-        <path d="M-9 -92l5 5m0-5l-5 5M4 -92l5 5m0-5l-5 5" stroke={HAIR} strokeWidth={2} strokeLinecap="round" />
-      ) : (
-        <>
-          <circle cx={-6} cy={-89} r={mood === "wide" ? 3.4 : 2.2} fill={mood === "wide" ? "#fff" : HAIR} stroke={HAIR} strokeWidth={mood === "wide" ? 1.2 : 0} />
-          <circle cx={6} cy={-89} r={mood === "wide" ? 3.4 : 2.2} fill={mood === "wide" ? "#fff" : HAIR} stroke={HAIR} strokeWidth={mood === "wide" ? 1.2 : 0} />
-          {mood === "wide" && (
-            <>
-              <circle cx={-6} cy={-89} r={1.2} fill={HAIR} />
-              <circle cx={6} cy={-89} r={1.2} fill={HAIR} />
-            </>
-          )}
-        </>
-      )}
-      {mood === "wide" ? <ellipse cx={0} cy={-80} rx={4} ry={3} fill="#8a3b3b" /> : mood === "dead" ? <path d="M-5 -79h10" stroke={HAIR} strokeWidth={2} strokeLinecap="round" /> : <path d="M-5 -81q5 5 10 0" stroke={HAIR} strokeWidth={2} fill="none" strokeLinecap="round" />}
+      <path d="M-15 -36 V-66 Q-15 -74 -7 -74 H7 Q15 -74 15 -66 V-36Z" fill={MC.tee} />
+      <text x={0} y={-42} textAnchor="middle" fontSize={6.4} fontWeight={900} fill="#0a1f44" fontFamily="Arial,Helvetica,sans-serif">IEEE</text>
+      <g transform="translate(0 -74)">
+        <Chain w={7} />
+      </g>
+      <g transform="translate(0 -95) scale(0.78)">
+        <Head mood={MOOD[mood]} />
+      </g>
       {sweat &&
         [0, 1].map((i) => (
           <motion.path
@@ -81,7 +65,7 @@ function Guy({ mood = "calm", legs = "stand", sweat = false, arms = 0 }: { mood?
             d="M0 0q-4 6 0 9q4-3 0-9z"
             fill="#8fd8ff"
             initial={{ opacity: 0 }}
-            animate={{ opacity: [0, 1, 0], y: [-112, -96, -84], x: i ? 22 : -24 }}
+            animate={{ opacity: [0, 1, 0], y: [-112, -96, -84], x: i ? 24 : -26 }}
             transition={{ duration: 0.7, repeat: Infinity, delay: i * 0.3 }}
           />
         ))}
@@ -234,11 +218,20 @@ function MeetScene() {
           const cy = 36 + Math.floor(i / 2) * 46;
           return (
             <motion.g key={i} initial={{ scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.6 + i * 0.5, type: "spring", stiffness: 260, damping: 14 }} style={{ ...fill }}>
-              <circle cx={cx} cy={cy} r={17} fill={["#f3c7a0", "#d9a37a", "#f6d6b8", "#c58b62"][i]} />
-              <path d={`M${cx - 17} ${cy - 2} C${cx - 17} ${cy - 24} ${cx + 17} ${cy - 24} ${cx + 17} ${cy - 2} C${cx + 8} ${cy - 12} ${cx - 8} ${cy - 12} ${cx - 17} ${cy - 2}Z`} fill={["#14233f", "#5a3a22", "#14233f", "#2b1a12"][i]} />
-              <circle cx={cx - 5} cy={cy + 2} r={2} fill="#14233f" />
-              <circle cx={cx + 5} cy={cy + 2} r={2} fill="#14233f" />
-              <path d={`M${cx - 5} ${cy + 8}q5 5 10 0`} stroke="#14233f" strokeWidth={2} fill="none" strokeLinecap="round" />
+              {i === 1 && <path d={`M${cx - 19} ${cy + 18} C${cx - 22} ${cy - 26} ${cx + 22} ${cy - 26} ${cx + 19} ${cy + 18}Z`} fill="#7357f6" />}
+              <circle cx={cx} cy={cy} r={14} fill={["#d9a37a", "#e8b896", "#8d5a3b", "#f1c9a5"][i]} />
+              {i === 0 && <path d={`M${cx - 14} ${cy - 2} C${cx - 15} ${cy - 20} ${cx + 15} ${cy - 20} ${cx + 14} ${cy - 2} C${cx + 6} ${cy - 10} ${cx - 6} ${cy - 10} ${cx - 14} ${cy - 2}Z`} fill="#1b1410" />}
+              {i === 2 && <path d={`M${cx - 14} ${cy - 4} C${cx - 14} ${cy - 18} ${cx + 14} ${cy - 18} ${cx + 14} ${cy - 4} Q${cx} ${cy - 10} ${cx - 14} ${cy - 4}Z`} fill="#120c09" />}
+              {i === 3 && (
+                <>
+                  <path d={`M${cx - 15} ${cy + 10} C${cx - 18} ${cy - 22} ${cx + 18} ${cy - 22} ${cx + 15} ${cy + 10} C${cx + 13} ${cy - 2} ${cx + 8} ${cy - 9} ${cx} ${cy - 9} C${cx - 8} ${cy - 9} ${cx - 13} ${cy - 2} ${cx - 15} ${cy + 10}Z`} fill="#5a3320" />
+                  <circle cx={cx - 5} cy={cy} r={3.4} fill="none" stroke="#14233f" strokeWidth={1.2} />
+                  <circle cx={cx + 5} cy={cy} r={3.4} fill="none" stroke="#14233f" strokeWidth={1.2} />
+                </>
+              )}
+              <circle cx={cx - 5} cy={cy} r={1.8} fill="#14233f" />
+              <circle cx={cx + 5} cy={cy} r={1.8} fill="#14233f" />
+              <path d={`M${cx - 5} ${cy + 6}q5 4 10 0`} stroke="#14233f" strokeWidth={1.8} fill="none" strokeLinecap="round" />
             </motion.g>
           );
         })}
@@ -246,7 +239,8 @@ function MeetScene() {
       <motion.g initial={{ x: -50 }} animate={{ x: 110 }} transition={{ duration: 0.9, ease: "easeOut" }} style={{ y: GROUND }}>
         <Guy legs="stand" />
         <motion.g style={{ ...fill, originX: 0.5, originY: 0 }} animate={{ rotate: [0, -150, -120, -150, -120] }} transition={{ duration: 3.4, delay: 0.8 }}>
-          <rect x={12} y={-70} width={7} height={28} rx={3.5} fill={SHIRT} />
+          <rect x={15.6} y={-86} width={9.6} height={21} rx={4.8} fill={MC.teeDark} />
+          <rect x={16.3} y={-67} width={8.2} height={16} rx={4.1} fill={MC.skin} />
         </motion.g>
       </motion.g>
       <motion.g initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.1 }}>
@@ -308,7 +302,7 @@ function PlaneScene() {
       </motion.g>
       <motion.g initial={{ x: 140, y: GROUND - 80, rotate: -20, opacity: 0 }} animate={{ x: [140, 200, 290, 420], y: [GROUND - 80, GROUND - 130, GROUND - 150, GROUND - 190], rotate: [-20, -8, -14, -22], opacity: [0, 1, 1, 1] }} transition={{ duration: 2.4, delay: 0.5, times: [0, 0.3, 0.7, 1], ease: "easeInOut" }}>
         <path d="M-18 4 18 -10 6 14 0 4z" fill="#fff" stroke="#9fb4d3" strokeWidth={1.5} strokeLinejoin="round" />
-        <path d="M0 4 18 -10" stroke={SHIRT} strokeWidth={2} />
+        <path d="M0 4 18 -10" stroke={MC.tee} strokeWidth={2} />
       </motion.g>
     </>
   );

@@ -324,7 +324,7 @@ export function renderTeamMail(i: RenderInput) {
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="bg-card shadow" style="max-width:520px;border-radius:22px;overflow:hidden;background:#ffffff;box-shadow:0 18px 40px -24px rgba(0,40,94,.45)">
    <tr><td align="center" style="background:#00285e;background-image:linear-gradient(160deg,#00285e,#0a4a8f);padding:26px 24px 24px">
     <table role="presentation" cellpadding="0" cellspacing="0" align="center"><tr>
-     <td style="vertical-align:middle"><img src="${i.site}/email/fr-hub-mark.png" width="38" height="38" alt="" style="display:block;border:0"></td>
+     <td style="vertical-align:middle"><img src="${i.site}/email/fr-mark.png" width="40" height="40" alt="" style="display:block;border:0"></td>
      <td style="vertical-align:middle;padding-left:10px;text-align:left;font-family:${FONT};color:#ffffff"><div style="font-size:19px;font-weight:800;letter-spacing:-.2px;line-height:1.1">IEEE MET</div><div style="font-size:11px;color:#b9cbe4;letter-spacing:.3px">Student Branch · FR Team</div></td>
     </tr></table>
    </td></tr>
