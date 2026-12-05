@@ -32,7 +32,17 @@ export const DEAL_POINTS: Record<PointGroup, number> = { Fund: 15, Catering: 13,
 /** For a refusal logged with a reason. */
 export const REFUSAL_POINTS = 3;
 
-export type ScoreParts = { collect: number; deal: number; refusal: number; total: number };
+/** One point less for a company someone else already logged: 5 → 4, 3 → 2, 2 → 1, 1 stays 1. */
+export const halfPoints = (n: number) => Math.max(1, n - 1);
+
+/** Data points this entry gives: full, or half when it's a second find of a company already on the site. */
+export function collectPointsFor(type: PartnerType, shared: boolean) {
+  const full = COLLECT_POINTS[GROUP_OF[type] ?? "Courses"];
+  return shared ? halfPoints(full) : full;
+}
+
+/** `companies` counts companies logged (each logged entry is one, half-point ones included). */
+export type ScoreParts = { collect: number; deal: number; refusal: number; total: number; companies?: number };
 
 export function formatScoreBreakdown(p: ScoreParts): string {
   const parts: string[] = [];
@@ -54,7 +64,7 @@ export const MONTH_START = Date.parse("2026-12-02T22:00:00+02:00");
 
 function rawScore(s: Sponsor): ScoreParts {
   const g = GROUP_OF[s.partnerType] ?? "Courses";
-  const collect = s.approved ? COLLECT_POINTS[g] : 0;
+  const collect = s.approved ? (s.sharedFrom ? halfPoints(COLLECT_POINTS[g]) : COLLECT_POINTS[g]) : 0;
   const deal = isDeal(s) ? DEAL_POINTS[g] : 0;
   const refusal = isReasonedRefusal(s) ? REFUSAL_POINTS : 0;
   return { collect, deal, refusal, total: collect + deal + refusal };
@@ -62,21 +72,25 @@ function rawScore(s: Sponsor): ScoreParts {
 
 /** Points this sponsor earned in the current month. */
 export function scoreOf(s: Sponsor): ScoreParts {
-  const p: ScoreParts = { collect: 0, deal: 0, refusal: 0, total: 0 };
-  for (const ev of scoreEvents(s)) {
-    p[ev.kind] += ev.points;
-    p.total += ev.points;
-  }
+  const p: ScoreParts = { collect: 0, deal: 0, refusal: 0, total: 0, companies: 0 };
+  for (const ev of scoreEvents(s)) addEvent(p, ev);
   return p;
+}
+
+/** Adds one point event to a running total, counting the company when it's the data event. */
+export function addEvent(p: ScoreParts, ev: { kind: "collect" | "deal" | "refusal"; points: number }) {
+  p[ev.kind] += ev.points;
+  p.total += ev.points;
+  if (ev.kind === "collect") p.companies = (p.companies ?? 0) + 1;
 }
 
 export function sumScores(list: Sponsor[]): ScoreParts {
   return list.reduce<ScoreParts>(
     (a, s) => {
       const p = scoreOf(s);
-      return { collect: a.collect + p.collect, deal: a.deal + p.deal, refusal: a.refusal + p.refusal, total: a.total + p.total };
+      return { collect: a.collect + p.collect, deal: a.deal + p.deal, refusal: a.refusal + p.refusal, total: a.total + p.total, companies: (a.companies ?? 0) + (p.companies ?? 0) };
     },
-    { collect: 0, deal: 0, refusal: 0, total: 0 },
+    { collect: 0, deal: 0, refusal: 0, total: 0, companies: 0 },
   );
 }
 
@@ -100,7 +114,7 @@ function toMs(v: unknown): number | null {
 }
 
 /** When each kind of point was earned, so points can be counted per week. */
-export function scoreEvents(s: Sponsor): { at: number; kind: keyof Omit<ScoreParts, "total">; points: number }[] {
+export function scoreEvents(s: Sponsor): { at: number; kind: "collect" | "deal" | "refusal"; points: number }[] {
   const p = rawScore(s);
   const history = ((s as Sponsor & { statusHistory?: HistoryItem[] }).statusHistory ?? []).map((h) => ({
     status: h.status,
@@ -190,21 +204,28 @@ export function formatWeekRange(startMs: number, endMs: number, now = startMs): 
   return `${sd} ${sm} – ${ed} ${em}${yrSuffix}`;
 }
 
-export type Rating = { memberId: string; points: ScoreParts; stars: number; bonus: boolean };
+/** Companies a member should log each week. Reaching it is 5 stars. */
+export const WEEK_TARGET = 25;
+/** Every this many companies past the target adds one bonus point. */
+export const BONUS_EVERY = 10;
+
+export type Rating = { memberId: string; points: ScoreParts; stars: number; bonus: number };
 
 /**
- * Rates everyone out of 5 in proportion to the week's leader (the leader always gets 5).
- * If the leader is 25%+ ahead of #2, they also get a +1 bonus.
+ * Rates everyone against a fixed target, not against each other: `target` companies is 5 stars, fewer is in
+ * proportion (20 of 25 is 4). Every BONUS_EVERY companies past the target adds +1 bonus. One person's big week
+ * never lowers anyone else's rating. Sorted by points, highest first.
  */
-export function rateWeek(byMember: Map<string, ScoreParts>): Rating[] {
+export function rateWeek(byMember: Map<string, ScoreParts>, target = WEEK_TARGET): Rating[] {
   const rows = [...byMember].map(([memberId, points]) => ({ memberId, points }));
-  rows.sort((a, b) => b.points.total - a.points.total);
-  const top = rows[0]?.points.total ?? 0;
-  const second = rows[1]?.points.total ?? 0;
-  const bonus = top > 0 && top - second >= 0.25 * top;
-  return rows.map((r, i) => ({
-    ...r,
-    stars: top > 0 ? Math.round((5 * r.points.total * 10) / top) / 10 : 0,
-    bonus: i === 0 && bonus,
-  }));
+  rows.sort((a, b) => b.points.total - a.points.total || (b.points.companies ?? 0) - (a.points.companies ?? 0));
+  const bonusEvery = BONUS_EVERY * (target / WEEK_TARGET);
+  return rows.map((r) => {
+    const n = r.points.companies ?? 0;
+    return {
+      ...r,
+      stars: target > 0 ? Math.min(5, Math.round((50 * n) / target) / 10) : 0,
+      bonus: n > target ? Math.floor((n - target) / bonusEvery) : 0,
+    };
+  });
 }

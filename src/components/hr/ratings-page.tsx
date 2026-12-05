@@ -45,7 +45,7 @@ export function HrRatingsPage() {
 
   async function copy() {
     const lines = rows.map(
-      (r, i) => `${i + 1}. ${r.member.name}: ${r.points.total} pts, ${fmt(r.stars)} / 5${r.bonus ? " (+1 bonus)" : ""}`,
+      (r, i) => `${i + 1}. ${r.member.name}: ${r.points.total} pts, ${fmt(r.stars)} / 5${r.bonus ? ` (+${r.bonus} bonus)` : ""}`,
     );
     try {
       await navigator.clipboard.writeText([`FR weekly ratings (${label})`, "", ...lines].join("\n"));
@@ -108,7 +108,7 @@ export function HrRatingsPage() {
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{r.member.name}</span>
                     <span className="block text-xs text-muted">
-                      {r.points.collect} data · {r.points.deal} deal · {r.points.refusal} refusal
+                      {r.points.companies ?? 0} companies · {r.points.collect} data · {r.points.deal} deal · {r.points.refusal} refusal
                     </span>
                   </span>
                 </Link>
@@ -116,9 +116,9 @@ export function HrRatingsPage() {
                 <span className="flex items-center gap-2" aria-label={`${fmt(r.stars)} out of 5`}>
                   <Stars stars={r.stars} />
                   <span className="w-8 text-sm font-semibold tabular-nums">{fmt(r.stars)}</span>
-                  {r.bonus && (
+                  {r.bonus > 0 && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-gold/20 px-2 py-0.5 text-xs font-semibold">
-                      <Award className="size-3.5" aria-hidden />+1
+                      <Award className="size-3.5" aria-hidden />+{r.bonus}
                     </span>
                   )}
                 </span>

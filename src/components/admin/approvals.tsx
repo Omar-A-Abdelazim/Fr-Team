@@ -34,7 +34,7 @@ export function ApprovalQueue({ sponsors, limit = 5 }: { sponsors: Sponsor[]; li
     try {
       const pts = await approveSponsor(s.id);
       if (s.duplicateFlag) {
-        toast.success(pts ? `Confirmed different (+${pts} pts to ${s.ownerName})` : `${s.name} confirmed as a separate company`);
+        toast.success(pts ? `Confirmed different (+${pts} pts to ${s.ownerName})` : s.sharedFrom ? `Kept. ${s.ownerName} keeps the points.` : `${s.name} confirmed as a separate company`);
       } else {
         toast.success(pts ? `+${pts} points to ${s.ownerName}` : `${s.name} marked as checked`);
       }
@@ -125,8 +125,9 @@ export function ApprovalQueue({ sponsors, limit = 5 }: { sponsors: Sponsor[]; li
                       <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber" aria-hidden />
                       <span className="min-w-0 flex-1">
                         <span className="font-semibold text-fg">
-                          {s.ownerName} says this is different from {matchName}
-                          {sameText ? ` (${sameText})` : ""}
+                          {s.sharedFrom
+                            ? flag.reason || `${s.ownerName} found ${matchName} again`
+                            : `${s.ownerName} says this is different from ${matchName}${sameText ? ` (${sameText})` : ""}`}
                         </span>
                         <span className="mt-0.5 block text-muted">
                           {match ? `Existing entry logged by ${match.ownerName}. ` : ""}Click to compare side by side.

@@ -6,7 +6,9 @@ import { useState } from "react";
 import { DuplicateCompareDialog, type CompareMatch } from "@/components/sponsors/duplicate-compare-dialog";
 import { EVENT_META, EVENT_TAGS, PAIN_PRESETS, REFUSAL_LABELS, STATUS_META, STATUSES, TYPE_COLOR } from "@/lib/constants";
 import { findDuplicates, formatMatchedFields } from "@/lib/duplicates";
-import { setPainPoint, type SponsorPatch } from "@/lib/firebase/data";
+import { logSharedFind, setPainPoint, type SponsorPatch } from "@/lib/firebase/data";
+import { SHARED_TEXT, sharedOutcome, sharedPoints } from "@/lib/shared-find";
+import { toast } from "sonner";
 import { GROUP_LABEL, GROUP_OF, PARTNER_GROUPS } from "@/lib/scoring";
 import type { DuplicateFlag, EventTag, PartnerType, RefusalCategory, Sponsor, SponsorStatus } from "@/types";
 import { cn } from "@/lib/utils";
@@ -156,12 +158,15 @@ export function AddSponsor({
   onSave,
   pool,
   ownerName = "Member",
+  onShared,
 }: {
   open: boolean;
   onClose: () => void;
   onSave: (d: SponsorDraft, flag?: DuplicateFlag | null) => Promise<boolean>;
   pool: Sponsor[];
   ownerName?: string;
+  /** Called after a same-company find was saved, so the page can react. */
+  onShared?: (r: { outcome: "store" | "phone" | "credit"; points: number; name: string }) => void;
 }) {
   const [d, setD] = useState<SponsorDraft>(EMPTY);
   const [chips, setChips] = useState<string[]>([]);
@@ -365,9 +370,28 @@ export function AddSponsor({
         matches={matches}
         busy={saving}
         onClose={() => setMatches([])}
-        onSameCompany={() => {
-          setMatches([]);
-          close();
+        sameCompanyInfo={(m) => {
+          if (!m.existing) return { label: "It's the same company", hint: "" };
+          const o = sharedOutcome(d, m.existing);
+          return { label: `Same company, +${sharedPoints(m.existing.partnerType)} pts`, hint: `${SHARED_TEXT[o]} Admins check these finds and can remove them.` };
+        }}
+        onSameCompany={(m) => {
+          const ex = m.existing;
+          if (!ex?.id) {
+            setMatches([]);
+            close();
+            return;
+          }
+          setSaving(true);
+          logSharedFind(ex.id, { ...d, painPoint: joinPain(chips, details) })
+            .then((r) => {
+              setMatches([]);
+              toast.success(`${r.name}: +${r.points} points`, { description: SHARED_TEXT[r.outcome] });
+              onShared?.(r);
+              close();
+            })
+            .catch((e) => toast.error(e instanceof Error ? e.message : "Couldn't save. Try again."))
+            .finally(() => setSaving(false));
         }}
         onDifferentCompany={(m) => {
           const existing = m.existing;

@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Avatar } from "@/components/admin/avatar";
 import { useMembers, useSponsors } from "@/lib/firebase/data";
-import { formatWeekRange, isRanked, rateWeek, scoreEvents, scoreOf, weekRange, type ScoreParts } from "@/lib/scoring";
+import { BONUS_EVERY, MONTH_START, WEEK_TARGET, addEvent, formatWeekRange, isRanked, rateWeek, scoreEvents, weekRange, type ScoreParts } from "@/lib/scoring";
 import type { Member } from "@/types";
 import { cn } from "@/lib/utils";
 
@@ -44,7 +44,7 @@ function fmtStars(n: number) {
 }
 
 export function RatingsPage() {
-  const { sponsors, loading } = useSponsors();
+  const { scored: sponsors, loading } = useSponsors();
   const members = useMembers();
   const reduce = !!useReducedMotion();
   const [now] = useState(() => Date.now());
@@ -69,32 +69,23 @@ export function RatingsPage() {
     for (const s of sponsors) {
       if (!byId.has(s.ownerId)) continue;
       const cur = byMember.get(s.ownerId)!;
-      if (mode === "all") {
-        const sc = scoreOf(s);
-        cur.collect += sc.collect;
-        cur.deal += sc.deal;
-        cur.refusal += sc.refusal;
-        cur.total += sc.total;
-      } else {
-        for (const ev of scoreEvents(s)) {
-          if (ev.at >= startMs && ev.at < endMs) {
-            cur[ev.kind] += ev.points;
-            cur.total += ev.points;
-          }
-        }
+      for (const ev of scoreEvents(s)) {
+        if (mode === "all" || (ev.at >= startMs && ev.at < endMs)) addEvent(cur, ev);
       }
     }
 
-    const rated = rateWeek(byMember);
+    // the month is rated against the goal for every week started so far
+    const weeksSoFar = Math.max(1, Math.ceil((now - MONTH_START) / (7 * 864e5)));
+    const rated = rateWeek(byMember, mode === "all" ? WEEK_TARGET * weeksSoFar : WEEK_TARGET);
     return rated.map((r) => ({ ...r, member: byId.get(r.memberId)! }));
-  }, [rankedMembers, sponsors, mode, startMs, endMs]);
+  }, [rankedMembers, sponsors, mode, startMs, endMs, now]);
 
   async function copyAsText() {
     if (rows.length === 0) return;
     const heading = mode === "all" ? "FR Hub Ratings — This month" : `FR Hub Weekly Ratings (${rangeLabel})`;
     const lines = rows.map((r, i) => {
-      const bonus = r.bonus ? " (5 + 1 bonus)" : "";
-      return `${i + 1}. ${r.member.name} — ${r.points.total} pts (${r.points.collect} data, ${r.points.deal} deal, ${r.points.refusal} refusal) — ${fmtStars(r.stars)} / 5${bonus}`;
+      const bonus = r.bonus ? ` (+${r.bonus} bonus)` : "";
+      return `${i + 1}. ${r.member.name} — ${r.points.companies ?? 0} companies, ${r.points.total} pts (${r.points.collect} data, ${r.points.deal} deal, ${r.points.refusal} refusal) — ${fmtStars(r.stars)} / 5${bonus}`;
     });
     try {
       await navigator.clipboard.writeText([heading, "", ...lines].join("\n"));
@@ -112,7 +103,7 @@ export function RatingsPage() {
         <div>
           <h1 className="font-display text-3xl font-bold">Ratings</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted">
-            Everyone is rated against the week&apos;s top scorer. The top scorer gets 5, plus a 1-point bonus when they&apos;re 25% or more ahead of #2.
+            Everyone is rated against the same goal: {WEEK_TARGET} companies a week is 5 stars, fewer counts in proportion. Every {BONUS_EVERY} companies past the goal adds a +1 bonus. A company someone already logged still counts as a company, with one point less.
           </p>
         </div>
         <button
@@ -234,10 +225,10 @@ export function RatingsPage() {
                       <div className="flex flex-wrap items-center gap-2.5">
                         <AnimatedStars key={`${mode}-${offset}-${r.member.id}-${r.stars}`} stars={r.stars} delay={Math.min(i * 0.04, 0.3)} />
                         <span className="font-semibold tabular-nums">{fmtStars(r.stars)} / 5</span>
-                        {r.bonus && (
+                        {r.bonus > 0 && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-gold px-2.5 py-0.5 text-xs font-bold text-[#071a33]">
                             <Award className="size-3" aria-hidden />
-                            5 + 1 bonus
+                            +{r.bonus} bonus
                           </span>
                         )}
                       </div>
@@ -264,10 +255,10 @@ export function RatingsPage() {
                     <AnimatedStars key={`${mode}-${offset}-${r.member.id}-${r.stars}`} stars={r.stars} />
                     <span className="text-sm font-semibold tabular-nums">{fmtStars(r.stars)} / 5</span>
                   </div>
-                  {r.bonus && (
+                  {r.bonus > 0 && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-gold px-2.5 py-0.5 text-xs font-bold text-[#071a33]">
                       <Award className="size-3" aria-hidden />
-                      5 + 1 bonus
+                      +{r.bonus} bonus
                     </span>
                   )}
                 </div>

@@ -18,9 +18,9 @@ import {
   updateDoc,
   writeBatch,
 } from "firebase/firestore";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { db } from "./client";
-import { COLLECT_POINTS, GROUP_OF } from "@/lib/scoring";
+import { collectPointsFor } from "@/lib/scoring";
 import type { HrNote, HrRecord, HrStats } from "@/lib/hr";
 import type { DuplicateFlag, EventTag, Member, PartnerType, Refusal, RefusalCategory, Sponsor, SponsorStatus } from "@/types";
 
@@ -78,7 +78,11 @@ export function useSponsors(enabled = true) {
     );
   }, [enabled]);
 
-  return { sponsors, loading, error };
+  // Half-point credits live with the sponsors but are never listed, emailed or edited. They only count toward points.
+  const split = useMemo(() => ({ list: sponsors.filter((x) => !x.creditOnly), credits: sponsors.filter((x) => x.creditOnly) }), [sponsors]);
+  /** Everything that earns points: real entries plus credits. Use this for scores and ratings. */
+  const scored = sponsors;
+  return { sponsors: split.list, credits: split.credits, scored, loading, error };
 }
 
 export function useMembers(enabled = true) {
@@ -109,7 +113,7 @@ export async function createSponsor(
   flag?: DuplicateFlag | null,
 ) {
   const ref = doc(collection(db, "sponsors"));
-  const pts = COLLECT_POINTS[GROUP_OF[input.partnerType]];
+  const pts = collectPointsFor(input.partnerType, false);
   await setDoc(ref, {
     ...input,
     name: input.name.trim(),
@@ -208,7 +212,7 @@ export async function approveSponsor(id: string) {
       tx.update(ref, { reviewed: true });
       return 0;
     }
-    const pts = COLLECT_POINTS[GROUP_OF[s.partnerType]] ?? 0;
+    const pts = collectPointsFor(s.partnerType, !!s.sharedFrom);
     tx.update(ref, { approved: true, reviewed: true, points: pts, approvedAt: serverTimestamp() });
     return pts;
   });
@@ -612,4 +616,20 @@ export function useHrRecords() {
     [],
   );
   return { sponsors: items, loading };
+}
+
+/** Same company someone already logged: the server decides what's saved and gives half the points. */
+export async function logSharedFind(existingId: string, draft: NewSponsor) {
+  const { auth } = await import("./client");
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error("Sign in again to continue.");
+  const res = await fetch("/api/sponsors/shared", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ existingId, draft }),
+  });
+  const j = (await res.json().catch(() => ({}))) as { error?: string; outcome?: "store" | "phone" | "credit"; points?: number; id?: string | null; name?: string };
+  if (!res.ok || !j.outcome) throw new Error(j.error ?? `Couldn't save (${res.status}).`);
+  if (j.id) void requestAnalysis(j.id);
+  return j as { outcome: "store" | "phone" | "credit"; points: number; id: string | null; name: string };
 }

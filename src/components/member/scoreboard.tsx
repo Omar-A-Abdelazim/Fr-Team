@@ -3,7 +3,7 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { useMemo, useState } from "react";
 import { CountUp } from "@/components/motion/count-up";
-import { DEAL_POINTS, isRanked, rateWeek, scoreEvents, sumScores, weekRange, type ScoreParts } from "@/lib/scoring";
+import { DEAL_POINTS, addEvent, isRanked, rateWeek, scoreEvents, sumScores, weekRange, type ScoreParts } from "@/lib/scoring";
 import type { Member, Sponsor } from "@/types";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
@@ -34,10 +34,7 @@ export function Scoreboard({ me, members, sponsors }: { me: Member; members: Mem
       const cur = week.get(sp.ownerId);
       if (!cur) continue;
       for (const ev of scoreEvents(sp)) {
-        if (ev.at >= a && ev.at < b) {
-          cur[ev.kind] += ev.points;
-          cur.total += ev.points;
-        }
+        if (ev.at >= a && ev.at < b) addEvent(cur, ev);
       }
     }
     const rating = rateWeek(week).find((r) => r.memberId === me.id);
@@ -93,7 +90,7 @@ export function Scoreboard({ me, members, sponsors }: { me: Member; members: Mem
           <p className="font-display text-[56px] font-bold leading-none sm:text-[64px]">
             {s.rating ? fmt(s.rating.stars) : "0"}
             <span className="text-[26px] text-white/70">/5</span>
-            {s.rating?.bonus && <span className="ml-2 align-middle text-base text-gold">+1</span>}
+            {!!s.rating?.bonus && <span className="ml-2 align-middle text-base text-gold">+{s.rating.bonus}</span>}
           </p>
         </div>
         <div className="col-span-2 h-2.5 overflow-hidden rounded-full bg-white/20 md:col-span-4" role="presentation">
@@ -121,7 +118,7 @@ export function WinsTicker({ sponsors, members }: { sponsors: Sponsor[]; members
       const who = (s.ownerName || "Someone").split(" ")[0];
       for (const ev of scoreEvents(s)) {
         if (ev.kind === "deal") out.push({ id: `${s.id}-d`, at: ev.at, kind: "deal", text: `${who} closed ${s.name}`, pts: ev.points });
-        else if (ev.kind === "collect") out.push({ id: `${s.id}-c`, at: toMs(s.createdAt) || ev.at, kind: "new", text: `${who} logged ${s.name}`, pts: ev.points });
+        else if (ev.kind === "collect") out.push({ id: `${s.id}-c`, at: toMs(s.createdAt) || ev.at, kind: "new", text: s.sharedFrom ? `${who} also found ${s.name}` : `${who} logged ${s.name}`, pts: ev.points });
         else out.push({ id: `${s.id}-r`, at: ev.at, kind: "no", text: `${who} logged why ${s.name} said no`, pts: ev.points });
       }
     }

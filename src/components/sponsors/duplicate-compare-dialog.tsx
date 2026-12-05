@@ -42,7 +42,9 @@ type Props = {
   busy?: boolean;
   onClose: () => void;
   /** Member flow */
-  onSameCompany?: () => void;
+  onSameCompany?: (activeMatch: CompareMatch) => void;
+  /** What "same company" does for the match on screen: button text and one line under it. */
+  sameCompanyInfo?: (activeMatch: CompareMatch) => { label: string; hint: string };
   onDifferentCompany?: (activeMatch: CompareMatch) => void;
   /** Admin flow */
   onConfirmDifferent?: () => void;
@@ -156,6 +158,7 @@ export function DuplicateCompareDialog({
   busy = false,
   onClose,
   onSameCompany,
+  sameCompanyInfo,
   onDifferentCompany,
   onConfirmDifferent,
   onMarkDuplicate,
@@ -269,24 +272,27 @@ export function DuplicateCompareDialog({
               </div>
             </div>
 
+            {onSameCompany && sameCompanyInfo && (
+              <p className="border-t border-line px-5 pt-3 text-sm text-muted sm:px-6">{sameCompanyInfo(active).hint}</p>
+            )}
             <footer className="flex flex-col-reverse gap-2.5 border-t border-line px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
               {onSameCompany && onDifferentCompany && (
                 <>
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={onSameCompany}
-                    className="h-11 rounded-xl border border-line px-4 text-sm font-semibold hover:bg-fg/5 disabled:opacity-40"
+                    onClick={() => onSameCompany(active)}
+                    className="h-11 rounded-xl bg-sky px-4 text-sm font-semibold text-[#071a33] hover:brightness-105 disabled:opacity-40"
                   >
-                    It&apos;s the same company — don&apos;t save
+                    {busy ? "Saving…" : sameCompanyInfo ? sameCompanyInfo(active).label : "It's the same company"}
                   </button>
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => onDifferentCompany(active)}
-                    className="h-11 rounded-xl bg-amber px-5 text-sm font-semibold text-[#071a33] hover:brightness-105 disabled:opacity-40"
+                    className="h-11 rounded-xl border border-amber/60 px-5 text-sm font-semibold hover:bg-amber/15 disabled:opacity-40"
                   >
-                    {busy ? "Saving…" : "They're different — save it"}
+                    They&apos;re different companies
                   </button>
                 </>
               )}

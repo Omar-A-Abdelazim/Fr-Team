@@ -67,6 +67,10 @@ export type Sponsor = {
   reviewed?: boolean;
   /** Why this entry is waiting for an admin: the likely duplicate and the reason. */
   duplicateFlag?: DuplicateFlag | null;
+  /** Set when this is a second find of a company someone already logged: the first entry's id. Gives half the data points. */
+  sharedFrom?: string | null;
+  /** A half-point credit for finding a company that's already on the site with nothing new to save. Never shown in lists. */
+  creditOnly?: boolean;
   statusHistory?: { status: SponsorStatus; by: string; at?: unknown }[];
   createdAt?: string;
   updatedAt: string;

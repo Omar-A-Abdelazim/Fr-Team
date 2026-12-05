@@ -1,6 +1,6 @@
 import { FB_PROJECT } from "@/lib/server/auth";
 import { fieldsOf, fromFs, type FsValue } from "@/lib/server/gcp";
-import { GROUP_OF, MONTH_START, PARTNER_GROUPS, isRanked, scoreEvents, scoreOf, weekRange, type PointGroup } from "@/lib/scoring";
+import { GROUP_OF, MONTH_START, PARTNER_GROUPS, addEvent, isRanked, scoreEvents, scoreOf, weekRange, type PointGroup } from "@/lib/scoring";
 import type { HrMemberStats, HrRecord, HrWeek } from "@/lib/hr";
 import type { Member, Sponsor } from "@/types";
 
@@ -39,7 +39,7 @@ const ms = (v: unknown) => (typeof v === "string" ? Date.parse(v) || 0 : 0);
 export async function buildHrStats(token: string, now = Date.now()) {
   const [users, sponsors, logs] = await Promise.all([
     all(token, "users", ["name", "role", "approved", "rejected", "color", "photoURL", "position"]),
-    all(token, "sponsors", ["ownerId", "partnerType", "status", "refusal", "approved", "createdAt", "updatedAt", "statusHistory"]),
+    all(token, "sponsors", ["ownerId", "partnerType", "status", "refusal", "approved", "createdAt", "updatedAt", "statusHistory", "sharedFrom", "creditOnly"]),
     all(token, "emailLogs", ["senderId", "reply", "sentAt"]),
   ]);
 
@@ -100,8 +100,7 @@ export async function buildHrStats(token: string, now = Date.now()) {
     for (const ev of evs) {
       const i = ranges.findIndex(([a, b]) => ev.at >= a && ev.at < b);
       if (i < 0) continue;
-      m.weekly[i][ev.kind] += ev.points;
-      m.weekly[i].total += ev.points;
+      addEvent(m.weekly[i], ev);
     }
     touch(m, ms(s.createdAt));
     for (const h of s.statusHistory ?? []) if (h.by === m.id) touch(m, ms(h.at));
@@ -121,7 +120,7 @@ export async function buildHrStats(token: string, now = Date.now()) {
 
   // The same sponsors, stripped to what the overview charts need: no names, contacts or refusal text.
   const records: HrRecord[] = sponsors
-    .filter((raw) => members.has(String(raw.ownerId ?? "")))
+    .filter((raw) => members.has(String(raw.ownerId ?? "")) && raw.creditOnly !== true)
     .map((raw) => {
       const s = raw as unknown as Sponsor;
       return {

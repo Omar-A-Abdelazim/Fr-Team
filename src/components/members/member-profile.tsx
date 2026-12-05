@@ -71,7 +71,7 @@ export function MemberProfile() {
   const { profile } = useAuth();
   const members = useMembers();
   const TABS = canViewHr(profile) ? [...BASE_TABS, { key: "notes" as Tab, label: "HR notes" }] : BASE_TABS;
-  const { sponsors, loading } = useSponsors();
+  const { sponsors, scored, loading } = useSponsors();
   const { emails: rawEmails } = useMyEmails(uid);
   const emails = useMemo(() => linkEmails(rawEmails, sponsors), [rawEmails, sponsors]);
   const [tab, setTab] = useState<Tab>("sponsors");
@@ -85,7 +85,7 @@ export function MemberProfile() {
   const mine = useMemo(() => sponsors.filter((s) => s.ownerId === uid), [sponsors, uid]);
   const refusals = useMemo(() => mine.filter((s) => s.status === "refused" && s.refusal), [mine]);
   const stats = useMemo(() => {
-    const score = sumScores(mine);
+    const score = sumScores(scored.filter((s) => s.ownerId === uid));
     return {
       logged: mine.length,
       waiting: mine.filter((s) => WAITING.includes(s.status)).length,
@@ -94,7 +94,7 @@ export function MemberProfile() {
       points: score.total,
       score,
     };
-  }, [mine]);
+  }, [mine, scored, uid]);
   const rows = mine.filter((s) => inGroup(s, group));
   const open = useMemo(() => (openId ? (buildRows(emails, sponsors, uid).find((r) => r.key === openId) ?? null) : null), [openId, emails, sponsors, uid]);
   const first = member?.name.split(" ")[0] || "This member";
