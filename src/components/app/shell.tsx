@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/firebase/auth-context";
+import { ReleaseBar } from "./release-bar";
 import { ViewTransition, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
@@ -220,6 +221,7 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
       <main
         className="relative min-w-0 px-4 pb-28 pt-6 sm:px-8 lg:pb-12 lg:pt-10"
       >
+        <ReleaseBar />
         {/* The browser crossfades the old page into the new one; the menu order sets the direction. */}
         <ViewTransition
           key={pathname}
