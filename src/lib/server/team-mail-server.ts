@@ -18,7 +18,8 @@ export async function mailCaller(req: Request): Promise<{ me: Caller; token: str
 
 const ms = (v: unknown) => (typeof v === "string" ? Date.parse(v) || 0 : 0);
 
-export async function loadRecipients(token: string): Promise<MailRecipient[]> {
+/** Members plus Omar and Basmala. With `everyone`, also every HR account and every admin. */
+export async function loadRecipients(token: string, everyone = false): Promise<MailRecipient[]> {
   const [users, sponsors, logs, scheduled] = await Promise.all([
     all(token, "users", ["name", "email", "role", "approved", "rejected", "position"]),
     all(token, "sponsors", ["ownerId", "createdAt"]),
@@ -38,15 +39,15 @@ export async function loadRecipients(token: string): Promise<MailRecipient[]> {
     const email = String(u.email ?? "").trim().toLowerCase();
     if (!email || u.approved === false || u.rejected === true) continue;
     const admin = TEAM_ADMINS.find((a) => a.email === email);
-    if (u.role === "hr") continue;
-    if (u.role === "admin" && !admin) continue;
+    if (!everyone && u.role === "hr") continue;
+    if (!everyone && u.role === "admin" && !admin) continue;
     seen.add(email);
     out.push({
       id: u.id,
       name: admin?.name ?? String(u.name ?? ""),
       email,
-      role: u.role === "admin" ? "admin" : "member",
-      position: String(u.position ?? "") || admin?.fallbackPosition || "",
+      role: u.role === "admin" ? "admin" : u.role === "hr" ? "hr" : "member",
+      position: String(u.position ?? "") || admin?.fallbackPosition || (u.role === "hr" ? "HR" : ""),
       logged: logged.get(u.id) ?? 0,
       scheduled: sched.get(u.id) ?? 0,
     });
@@ -55,7 +56,8 @@ export async function loadRecipients(token: string): Promise<MailRecipient[]> {
     if (seen.has(a.email)) continue;
     out.push({ id: `admin:${a.email}`, name: a.name, email: a.email, role: "admin", position: a.fallbackPosition, logged: 0, scheduled: 0 });
   }
-  return out.sort((x, y) => (x.role === y.role ? x.name.localeCompare(y.name) : x.role === "admin" ? -1 : 1));
+  const rank = { admin: 0, hr: 1, member: 2 } as const;
+  return out.sort((x, y) => (x.role === y.role ? x.name.localeCompare(y.name) : rank[x.role] - rank[y.role]));
 }
 
 /** The people listed under "FR team support": whoever is sending, plus Omar and Basmala. */

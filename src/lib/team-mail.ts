@@ -17,8 +17,8 @@ export type MailDef = {
   emoji: string;
   badge: string;
   tone: Tone;
-  /** "everyone": all members plus Omar and Basmala. "progress": members, picked by how far along they are. */
-  audience: "everyone" | "progress";
+  /** "all": everyone on the site (members, HR, all admins). "everyone": all members plus Omar and Basmala. "progress": members, picked by how far along they are. */
+  audience: "everyone" | "all" | "progress";
   /** progress mails: who counts as behind (unfinished) or as not submitting at all (none) */
   rule?: "unfinished" | "none";
   /** progress mails let the sender pick which task is meant */
@@ -112,11 +112,11 @@ export const MAIL_DEFS: MailDef[] = [
     id: "meeting",
     title: "Meeting invite",
     blurb: "Meeting time and the link to join.",
-    goesTo: "All members, Omar and Basmala",
+    goesTo: "Everyone on the site: members, HR and all admins",
     emoji: "📅",
     badge: "MEETING",
     tone: "info",
-    audience: "everyone",
+    audience: "all",
     fields: [
       { key: "when", label: "Date and time", placeholder: "Thursday 11 Dec, 8:00 PM", required: true },
       { key: "link", label: "Meeting link", placeholder: "https://meet.google.com/…", required: true, url: true },
@@ -161,7 +161,7 @@ export type MailRecipient = {
   id: string;
   name: string;
   email: string;
-  role: "member" | "admin";
+  role: "member" | "admin" | "hr";
   position: string;
   /** companies logged this month */
   logged: number;

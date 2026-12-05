@@ -9,7 +9,7 @@ export async function GET(req: Request) {
   const auth = await mailCaller(req);
   if (auth instanceof Response) return auth;
   try {
-    return json({ recipients: await loadRecipients(auth.token) });
+    return json({ recipients: await loadRecipients(auth.token, new URL(req.url).searchParams.get("all") === "1") });
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : "Couldn't load the team." }, 502);
   }

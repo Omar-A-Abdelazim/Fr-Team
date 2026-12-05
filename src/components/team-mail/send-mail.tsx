@@ -17,14 +17,14 @@ import { MailPreview, Sheet, mailApi } from "./mail-ui";
 const input = "w-full rounded-xl border border-line bg-bg px-3 outline-none focus:border-sky";
 
 function progress(r: MailRecipient, focus: Focus) {
-  if (r.role === "admin") return { text: "Admin", tone: "text-muted" };
+  if (r.role !== "member") return { text: r.role === "hr" ? "HR" : "Admin", tone: "text-muted" };
   if (focus === "collect") return { text: `${r.logged} logged${r.logged >= COLLECT_SAFE ? " · safe" : ""}`, tone: r.logged >= COLLECT_SAFE ? "text-mint" : r.logged === 0 ? "text-coral" : "text-amber" };
   return { text: r.scheduled ? `${r.scheduled} scheduled` : "Nothing scheduled", tone: r.scheduled ? "text-mint" : "text-coral" };
 }
 
 /** Who is ticked at the start: everyone, or the people who are behind on the chosen task. */
 function preselect(def: MailDef, list: MailRecipient[], f: Focus) {
-  return new Set(list.filter((r) => (def.audience === "everyone" ? true : def.rule ? isBehind(r, f, def.rule) : false)).map((r) => r.id));
+  return new Set(list.filter((r) => (def.audience !== "progress" ? true : def.rule ? isBehind(r, f, def.rule) : false)).map((r) => r.id));
 }
 
 export function SendMail({ def, content, me, onClose, onSent }: { def: MailDef; content: MailContent; me: { name: string; role: string; position: string }; onClose: () => void; onSent: () => void }) {
@@ -50,7 +50,7 @@ export function SendMail({ def, content, me, onClose, onSent }: { def: MailDef; 
   const [testBusy, setTestBusy] = useState(false);
 
   useEffect(() => {
-    mailApi<{ recipients: MailRecipient[] }>("/api/team-mail/recipients")
+    mailApi<{ recipients: MailRecipient[] }>(`/api/team-mail/recipients${def.audience === "all" ? "?all=1" : ""}`)
       .then((r) => {
         setPeople(r.recipients);
         setPicked(preselect(def, r.recipients, "collect"));
@@ -259,7 +259,7 @@ export function SendMail({ def, content, me, onClose, onSent }: { def: MailDef; 
               )}
             </div>
 
-            <div className="mt-2 max-h-[340px] overflow-y-auto overscroll-contain rounded-2xl border border-line">
+            <div className="mt-2 rounded-2xl border border-line">
               {error ? (
                 <p role="alert" className="p-4 text-sm text-coral">{error}</p>
               ) : !people ? (

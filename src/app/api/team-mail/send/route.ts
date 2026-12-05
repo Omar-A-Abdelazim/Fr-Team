@@ -53,7 +53,7 @@ export async function POST(req: Request) {
   if (!ids.length) return json({ error: "Pick at least one person." }, 400);
   if (ids.length > MAX_PEOPLE) return json({ error: `Send to ${MAX_PEOPLE} people or fewer at a time.` }, 400);
 
-  const team = await loadRecipients(token);
+  const team = await loadRecipients(token, def.audience === "all");
   const chosen = ids.map((id) => team.find((t) => t.id === id)).filter((t): t is NonNullable<typeof t> => !!t && validEmail(t.email));
   if (!chosen.length) return json({ error: "None of the people you picked can receive email." }, 400);
 
