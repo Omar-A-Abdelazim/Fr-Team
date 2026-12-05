@@ -1,16 +1,18 @@
 "use client";
 
-import { Eye, Pencil, Send } from "lucide-react";
+import { Eye, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { MAIL_DEFS, mailDef, type MailContent, type MailDef } from "@/lib/team-mail";
+import { MAIL_DEFS, customToDef, findMail, type CustomMail, type MailContent, type MailDef, type MailRecipient } from "@/lib/team-mail";
 import { EditMail } from "./edit-mail";
 import { MailPreview, Sheet, mailApi } from "./mail-ui";
+import { NewMail } from "./new-mail";
 import { SendMail } from "./send-mail";
 
 type Me = { name: string; role: string; position: string };
 type Log = { id: string; kind: string; senderName: string; count: number; failed: number; at: string };
-type Data = { overrides: Partial<Record<string, MailContent>>; logs: Log[]; me: Me };
+type Saved = { overrides: Partial<Record<string, MailContent>>; custom: CustomMail[] };
+type Data = Saved & { logs: Log[]; people: MailRecipient[]; me: Me };
 
 const TONE_DOT = { info: "bg-sky", warn: "bg-amber", urgent: "bg-coral" } as const;
 
@@ -24,6 +26,9 @@ export function TeamMailPage() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState("");
   const [open, setOpen] = useState<{ def: MailDef; mode: "preview" | "edit" | "send" } | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [opening, setOpening] = useState("");
+  const [askDelete, setAskDelete] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -40,14 +45,44 @@ export function TeamMailPage() {
   }, []);
 
   const content = (d: MailDef) => data?.overrides[d.id] ?? d.defaults;
+  const defs = [...MAIL_DEFS, ...(data?.custom ?? []).map(customToDef)];
+
+  /** Refreshes the counts (who logged, who scheduled) right before sending, so the list is never stale. */
+  async function openSend(d: MailDef) {
+    setOpening(d.id);
+    try {
+      setData(await mailApi<Data>("/api/team-mail"));
+    } catch {
+      // keep what we have
+    }
+    setOpening("");
+    setOpen({ def: d, mode: "send" });
+  }
+
+  async function remove(d: MailDef) {
+    try {
+      const r = await mailApi<Saved>("/api/team-mail", { method: "PUT", body: JSON.stringify({ action: "delete", id: d.id }) });
+      setData((x) => (x ? { ...x, ...r } : x));
+      toast.success(`Deleted "${d.title}"`);
+    } catch (e) {
+      toast.error("Couldn't delete", { description: e instanceof Error ? e.message : "Try again in a moment." });
+    }
+    setAskDelete("");
+  }
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <header>
-        <h1 className="font-display text-3xl font-bold">Team mails</h1>
-        <p className="mt-1 max-w-2xl text-sm text-muted">
-          Ready-made emails for the team. Each one has fixed wording you can edit, and you fill in only what changes (link, deadline, time) when you send. They look right on light and dark phones.
-        </p>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="font-display text-3xl font-bold">Team mails</h1>
+          <p className="mt-1 max-w-2xl text-sm text-muted">
+            Ready-made emails for the team. Each one has fixed wording you can edit, and you fill in only what changes (deadline, time) when you send. They look right on light and dark phones.
+          </p>
+        </div>
+        <button type="button" disabled={!data} onClick={() => setAdding(true)} className="inline-flex h-10 items-center gap-2 self-start rounded-full bg-sky px-4 text-sm font-semibold text-[#071a33] disabled:opacity-40 sm:self-auto">
+          <Plus className="size-4" aria-hidden />
+          Add new mail
+        </button>
       </header>
 
       {error && (
@@ -57,8 +92,8 @@ export function TeamMailPage() {
       )}
 
       <section aria-label="Emails" className="grid gap-3 md:grid-cols-2">
-        {MAIL_DEFS.map((d) => {
-          const edited = !!data?.overrides[d.id];
+        {defs.map((d) => {
+          const edited = !d.custom && !!data?.overrides[d.id];
           return (
             <article key={d.id} className="flex flex-col rounded-3xl border border-line bg-raised p-5">
               <div className="flex items-start gap-3">
@@ -67,6 +102,7 @@ export function TeamMailPage() {
                   <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
                     <span aria-hidden className={`size-2 rounded-full ${TONE_DOT[d.tone]}`} />
                     {d.title}
+                    {d.custom && <span className="rounded-full bg-sky/15 px-2 py-0.5 text-[11px] font-medium text-sky">Added by us</span>}
                     {edited && <span className="rounded-full bg-fg/[0.08] px-2 py-0.5 text-[11px] font-medium text-muted">Edited</span>}
                   </h2>
                   <p className="mt-0.5 text-sm text-muted">{d.blurb}</p>
@@ -79,12 +115,12 @@ export function TeamMailPage() {
               <div className="mt-4 flex flex-wrap gap-2 pt-1">
                 <button
                   type="button"
-                  disabled={!data}
-                  onClick={() => setOpen({ def: d, mode: "send" })}
+                  disabled={!data || !!opening}
+                  onClick={() => void openSend(d)}
                   className="inline-flex h-10 items-center gap-2 rounded-full bg-sky px-4 text-sm font-semibold text-[#071a33] disabled:opacity-40"
                 >
                   <Send className="size-4" aria-hidden />
-                  Send
+                  {opening === d.id ? "Getting the team…" : "Send"}
                 </button>
                 <button type="button" disabled={!data} onClick={() => setOpen({ def: d, mode: "edit" })} className="inline-flex h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold hover:bg-fg/5 disabled:opacity-40">
                   <Pencil className="size-4" aria-hidden />
@@ -94,6 +130,17 @@ export function TeamMailPage() {
                   <Eye className="size-4" aria-hidden />
                   Preview
                 </button>
+                {d.custom &&
+                  (askDelete === d.id ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <button type="button" onClick={() => void remove(d)} className="h-10 rounded-full bg-coral px-4 text-sm font-semibold text-[#071a33]">Yes, delete</button>
+                      <button type="button" onClick={() => setAskDelete("")} className="h-10 rounded-full border border-line px-3 text-sm font-semibold hover:bg-fg/5">Keep</button>
+                    </span>
+                  ) : (
+                    <button type="button" onClick={() => setAskDelete(d.id)} aria-label={`Delete ${d.title}`} className="grid size-10 place-items-center rounded-full border border-line text-muted hover:bg-fg/5 hover:text-coral">
+                      <Trash2 className="size-4" aria-hidden />
+                    </button>
+                  ))}
               </div>
             </article>
           );
@@ -111,7 +158,7 @@ export function TeamMailPage() {
             {data.logs.map((l) => (
               <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm">
                 <span>
-                  <b className="font-semibold">{mailDef(l.kind)?.title ?? l.kind}</b>
+                  <b className="font-semibold">{findMail(l.kind, data.custom)?.title ?? l.kind}</b>
                   <span className="text-muted"> sent by {l.senderName}</span>
                 </span>
                 <span className="text-muted">
@@ -127,7 +174,7 @@ export function TeamMailPage() {
       {data && open?.mode === "preview" && (
         <Sheet title={open.def.title} subtitle="This is how it looks with sample details." onClose={() => setOpen(null)}>
           <div className="mx-auto max-w-md p-5">
-            <MailPreview def={open.def} content={content(open.def)} fields={{}} focus="collect" me={data.me} />
+            <MailPreview def={open.def} content={content(open.def)} fields={{}} focus="collect" me={data.me} people={data.people} />
           </div>
         </Sheet>
       )}
@@ -137,11 +184,12 @@ export function TeamMailPage() {
           content={content(open.def)}
           edited={!!data.overrides[open.def.id]}
           me={data.me}
+          all={data.people}
           onClose={() => setOpen(null)}
-          onSaved={(overrides) => {
-            setData({ ...data, overrides });
+          onSaved={(saved) => {
+            setData({ ...data, ...saved });
             setOpen(null);
-            toast.success("Email saved. Everyone on HR sees the new wording.");
+            toast.success("Email saved. Everyone sees the new wording.");
           }}
         />
       )}
@@ -150,10 +198,23 @@ export function TeamMailPage() {
           def={open.def}
           content={content(open.def)}
           me={data.me}
+          all={data.people}
           onClose={() => setOpen(null)}
           onSent={() => {
             setOpen(null);
             void load();
+          }}
+        />
+      )}
+      {data && adding && (
+        <NewMail
+          me={data.me}
+          all={data.people}
+          onClose={() => setAdding(false)}
+          onCreated={(saved) => {
+            setData({ ...data, ...saved });
+            setAdding(false);
+            toast.success("New email added. It's in the list now.");
           }}
         />
       )}

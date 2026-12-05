@@ -2,7 +2,7 @@ import { getCaller, isFail, json, FB_PROJECT, type Caller } from "@/lib/server/a
 import { fieldsOf, fromFs, serviceAccountReady, serviceToken, type FsValue } from "@/lib/server/gcp";
 import { all } from "@/lib/server/hr-stats";
 import { MONTH_START } from "@/lib/scoring";
-import { MAIL_DEFS, TEAM_ADMINS, type MailContent, type MailRecipient, type SupportPerson } from "@/lib/team-mail";
+import { MAIL_DEFS, TEAM_ADMINS, type CustomMail, type MailContent, type MailRecipient } from "@/lib/team-mail";
 
 const API = `https://firestore.googleapis.com/v1/projects/${FB_PROJECT}/databases/(default)/documents`;
 export const SITE = process.env.SITE_URL ?? "https://fr-team.vercel.app";
@@ -60,48 +60,65 @@ export async function loadRecipients(token: string, everyone = false): Promise<M
   return out.sort((x, y) => (x.role === y.role ? x.name.localeCompare(y.name) : rank[x.role] - rank[y.role]));
 }
 
-/** The people listed under "FR team support": whoever is sending, plus Omar and Basmala. */
-export function supportFor(me: Caller, team: MailRecipient[]): SupportPerson[] {
-  const out: SupportPerson[] = [];
-  const mine = me.email.trim().toLowerCase();
-  const fixed = TEAM_ADMINS.find((a) => a.email === mine);
-  out.push({ name: fixed?.name ?? me.name, role: me.position || (me.role === "hr" ? "HR" : "FR Team") });
-  for (const a of TEAM_ADMINS) {
-    if (a.email === mine) continue;
-    const r = team.find((t) => t.email === a.email);
-    out.push({ name: a.name, role: r?.position || a.fallbackPosition });
-  }
-  return out;
-}
-
 // ---- saved edits to the wording ----------------------------------------------
 
 export type Overrides = Partial<Record<string, MailContent>>;
+export type Saved = { overrides: Overrides; custom: CustomMail[] };
 
-export async function loadOverrides(token: string): Promise<Overrides> {
+const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+/** Wording the team edited, and the mails they added by hand. */
+export async function loadSaved(token: string): Promise<Saved> {
   const res = await fetch(`${API}/settings/teamMail`, { headers: { Authorization: `Bearer ${token}` } });
-  if (!res.ok) return {};
+  if (!res.ok) return { overrides: {}, custom: [] };
   const f = ((await res.json()) as { fields?: Record<string, FsValue> }).fields ?? {};
+  const overrides: Overrides = {};
+  const custom: CustomMail[] = [];
   try {
     const raw = JSON.parse(String(fromFs(f.templates) ?? "{}")) as Record<string, Partial<MailContent>>;
-    const out: Overrides = {};
-    for (const d of MAIL_DEFS) {
-      const o = raw[d.id];
-      if (o && typeof o === "object") out[d.id] = { ...d.defaults, ...Object.fromEntries(Object.entries(o).filter(([, v]) => typeof v === "string")) } as MailContent;
+    for (const [id, o] of Object.entries(raw)) {
+      if (!o || typeof o !== "object") continue;
+      const base = MAIL_DEFS.find((d) => d.id === id)?.defaults;
+      overrides[id] = { ...(base ?? { subject: "", heading: "", body: "", button: "" }), ...Object.fromEntries(Object.entries(o).filter(([, v]) => typeof v === "string")) } as MailContent;
     }
-    return out;
-  } catch {
-    return {};
-  }
+  } catch {}
+  try {
+    const raw = JSON.parse(String(fromFs(f.custom) ?? "[]")) as CustomMail[];
+    for (const c of raw) if (c && typeof c.id === "string" && c.content) custom.push(c);
+  } catch {}
+  return { overrides, custom };
 }
 
-export async function saveOverrides(token: string, o: Overrides) {
-  const res = await fetch(`${API}/settings/teamMail?updateMask.fieldPaths=templates&updateMask.fieldPaths=updatedAt`, {
+export async function saveSaved(token: string, s: Saved) {
+  const res = await fetch(`${API}/settings/teamMail?updateMask.fieldPaths=templates&updateMask.fieldPaths=custom&updateMask.fieldPaths=updatedAt`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ fields: fieldsOf({ templates: JSON.stringify(o), updatedAt: new Date() }) }),
+    body: JSON.stringify({ fields: fieldsOf({ templates: JSON.stringify(s.overrides), custom: JSON.stringify(s.custom), updatedAt: new Date() }) }),
   });
   if (!res.ok) throw new Error(`Couldn't save (${res.status})`);
+}
+
+export function cleanContent(c: Partial<MailContent> | undefined): MailContent | null {
+  const next = { subject: str(c?.subject, 200), heading: str(c?.heading, 120), body: str(c?.body, 3000), button: str(c?.button, 60) };
+  return next.subject && next.heading && next.body && next.button ? next : null;
+}
+
+export function cleanCustom(c: Partial<CustomMail> | undefined, id: string): CustomMail | string {
+  const title = str(c?.title, 40);
+  const content = cleanContent(c?.content);
+  if (!title) return "Give the email a name.";
+  if (!content) return "Subject, title, text and button can't be empty.";
+  const link = str(c?.link, 300);
+  if (link && !(link.startsWith("/") || /^https?:\/\/\S+$/i.test(link))) return "The button link must be a page on the site or start with https://";
+  return {
+    id,
+    title,
+    tone: c?.tone === "warn" || c?.tone === "urgent" ? c.tone : "info",
+    audience: c?.audience === "all" ? "all" : "everyone",
+    content,
+    link: link || "/app",
+    detailLabel: str(c?.detailLabel, 30),
+  };
 }
 
 export async function recentLogs(token: string) {

@@ -1,7 +1,6 @@
 // Team mails: the six emails HR and the admins send to FR members. Shared by the page (preview) and the server (sending),
 // so the preview is exactly what lands in the inbox. Pure functions only.
 
-export type TeamMailId = "new_task" | "mails_task" | "deadline" | "meeting" | "warning";
 export type Focus = "collect" | "emails";
 export type Tone = "info" | "warn" | "urgent";
 
@@ -9,7 +8,9 @@ export type MailField = { key: string; label: string; placeholder?: string; requ
 export type MailContent = { subject: string; heading: string; body: string; button: string };
 
 export type MailDef = {
-  id: TeamMailId;
+  id: string;
+  /** made by hand on the page, not built in */
+  custom?: boolean;
   title: string;
   /** one line for the card */
   blurb: string;
@@ -27,7 +28,7 @@ export type MailDef = {
   /** rows shown in the small info card of the email: [label, field key or "focus"] */
   details: [string, string][];
   /** where the button goes: a field holding a link, or a page on the site (depends on the focus when "auto") */
-  button: { field: string } | { path: string } | "auto";
+  button: { field: string } | { path: string } | { url: string } | "auto";
   defaults: MailContent;
 };
 
@@ -44,11 +45,17 @@ export const TEAM_ADMINS: { email: string; name: string; fallbackPosition: strin
   { email: "basmala.a.attia@gmail.com", name: "Basmala Attia", fallbackPosition: "FR Team" },
 ];
 
+/** The two HR members in charge of the team mails. Matched to their accounts by first name; the first name alone is the fallback. */
+export const MAIL_HR: { name: string; match: RegExp }[] = [
+  { name: "Fatma", match: /^(fatma|fatima|fatema|فاطم)/i },
+  { name: "Rawan", match: /^(rawan|rawaan|روان)/i },
+];
+
 export const MAIL_DEFS: MailDef[] = [
   {
     id: "new_task",
     title: "New task started",
-    blurb: "Tells everyone a new task is live, with its link.",
+    blurb: "Tells everyone a new task is live. The button opens FR Hub.",
     goesTo: "All members, Omar and Basmala",
     emoji: "🚀",
     badge: "NEW TASK",
@@ -56,15 +63,14 @@ export const MAIL_DEFS: MailDef[] = [
     audience: "everyone",
     fields: [
       { key: "task", label: "Task name", placeholder: "Collect companies for January", required: true },
-      { key: "link", label: "Task link", placeholder: "https://www.notion.so/…", required: true, url: true },
-      { key: "deadline", label: "Deadline", placeholder: "Wednesday 10 Dec, 10 PM" },
+            { key: "deadline", label: "Deadline", placeholder: "Wednesday 10 Dec, 10 PM" },
     ],
     details: [["Task", "task"], ["Deadline", "deadline"]],
-    button: { field: "link" },
+    button: { path: "/app" },
     defaults: {
       subject: "New task: {task}",
       heading: "A new task just started",
-      body: "A new task has been assigned to the team. Open it below to see what's needed and when it's due.\n\nIf anything is unclear, ask {sender}.",
+      body: "A new task has been assigned to the team. Open it below to see what's needed and when it's due.\n\nIf anything is unclear, ask {contacts}.",
       button: "Open the task",
     },
   },
@@ -104,7 +110,7 @@ export const MAIL_DEFS: MailDef[] = [
     defaults: {
       subject: "Deadline reminder: {focus}",
       heading: "Deadline reminder",
-      body: "The deadline for {focus} is {deadline}. {status}\n\nIf something is stopping you, tell {sender} as soon as you can.",
+      body: "The deadline for {focus} is {deadline}. {status}\n\nIf something is stopping you, tell {contacts} as soon as you can.",
       button: "Open FR Hub",
     },
   },
@@ -126,7 +132,7 @@ export const MAIL_DEFS: MailDef[] = [
     defaults: {
       subject: "Team meeting: {when}",
       heading: "Team meeting",
-      body: "We're meeting as a team. Please join on time.\n\nCan't make it? Tell {sender} before the meeting starts.",
+      body: "We're meeting as a team. Please join on time.\n\nCan't make it? Tell {contacts} before the meeting starts.",
       button: "Join the meeting",
     },
   },
@@ -153,7 +159,6 @@ export const MAIL_DEFS: MailDef[] = [
   },
 ];
 
-export const mailDef = (id: string) => MAIL_DEFS.find((d) => d.id === id);
 
 // ---- who gets what -----------------------------------------------------------
 
@@ -217,6 +222,7 @@ export type RenderInput = {
 export function buttonUrl(def: MailDef, fields: Record<string, string>, focus: Focus, site: string) {
   if (def.button === "auto") return `${site}${focus === "emails" ? "/app/emails" : "/app"}`;
   if ("field" in def.button) return fields[def.button.field] || site;
+  if ("url" in def.button) return def.button.url;
   return `${site}${def.button.path}`;
 }
 
@@ -225,6 +231,7 @@ export function mailVars(i: { fields: Record<string, string>; focus: Focus; reci
     ...i.fields,
     name: i.recipient.name.trim().split(/\s+/)[0] || "there",
     sender: i.sender || "the FR team",
+    contacts: CONTACTS,
     focus: FOCUS_LABEL[i.focus],
     status: statusLine(i.recipient, i.focus),
     logged: String(i.recipient.logged),
@@ -336,7 +343,7 @@ export function renderTeamMail(i: RenderInput) {
    </td></tr>
    <tr><td style="padding:14px 26px 6px">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="box" style="background:#f3f7fc;border:1px solid #e1e9f4;border-radius:14px"><tr><td style="padding:14px 16px">
-     <div style="font-family:${FONT};font-size:11px;font-weight:800;letter-spacing:.8px;color:#6b7a91;margin-bottom:8px" class="tx3">FR TEAM SUPPORT</div>
+     <div style="font-family:${FONT};font-size:11px;font-weight:800;letter-spacing:.8px;color:#6b7a91;margin-bottom:8px" class="tx3">NEED HELP? ASK US</div>
      <table role="presentation" cellpadding="0" cellspacing="0">${support}</table>
     </td></tr></table>
    </td></tr>
@@ -347,4 +354,70 @@ export function renderTeamMail(i: RenderInput) {
 </body></html>`;
 
   return { subject, html, text: plainText(i, subject, paragraphs, url) };
+}
+
+// ---- support block, audiences, custom mails ----------------------------------------
+
+/** Omar, Basmala, Fatma and Rawan, with positions from their accounts. The same four whoever sends. */
+export function buildSupport(people: MailRecipient[]): SupportPerson[] {
+  const out: SupportPerson[] = TEAM_ADMINS.map((a) => ({ name: a.name, role: people.find((p) => p.email === a.email)?.position || a.fallbackPosition }));
+  for (const h of MAIL_HR) {
+    const p = people.find((x) => x.role === "hr" && h.match.test(x.name.trim()));
+    out.push({ name: p?.name.trim() || h.name, role: "HR" });
+  }
+  return out;
+}
+
+/** "Omar Ahmed Abdelazim or Basmala Attia": who to ask when something is unclear. */
+export const CONTACTS = TEAM_ADMINS.map((a) => a.name).join(" or ");
+
+/** Everyone a mail may go to, from the full list of people on the site. */
+export function audienceFor(def: Pick<MailDef, "audience">, people: MailRecipient[]) {
+  if (def.audience === "all") return people;
+  const admins = new Set(TEAM_ADMINS.map((a) => a.email));
+  return people.filter((p) => p.role === "member" || (p.role === "admin" && admins.has(p.email)));
+}
+
+export type CustomMail = {
+  id: string;
+  title: string;
+  tone: Tone;
+  audience: "everyone" | "all";
+  content: MailContent;
+  /** a page on the site ("/app") or a full link */
+  link: string;
+  /** when set, the sender fills this in every time (e.g. "Date") and {detail} shows it */
+  detailLabel: string;
+};
+
+export const CUSTOM_EMOJI: Record<Tone, string> = { info: "📣", warn: "⏳", urgent: "🚨" };
+export const SITE_PAGES: { path: string; label: string }[] = [
+  { path: "/app", label: "FR Hub home" },
+  { path: "/app/emails", label: "Email composer" },
+  { path: "/app/sent", label: "My emails" },
+  { path: "/app/leaderboard", label: "Leaderboard" },
+];
+
+export function customToDef(c: CustomMail): MailDef {
+  return {
+    id: c.id,
+    custom: true,
+    title: c.title,
+    blurb: c.content.heading,
+    goesTo: c.audience === "all" ? "Everyone on the site: members, HR and all admins" : "All members, Omar and Basmala",
+    emoji: CUSTOM_EMOJI[c.tone],
+    badge: c.title.toUpperCase().slice(0, 18),
+    tone: c.tone,
+    audience: c.audience,
+    fields: c.detailLabel ? [{ key: "detail", label: c.detailLabel, placeholder: c.detailLabel, required: true }] : [],
+    details: c.detailLabel ? [[c.detailLabel, "detail"]] : [],
+    button: /^https?:\/\//i.test(c.link) ? { url: c.link } : { path: c.link || "/app" },
+    defaults: c.content,
+  };
+}
+
+/** Looks a mail up among the built-in ones and the custom ones. */
+export function findMail(id: string, custom: CustomMail[] = []): MailDef | undefined {
+  const c = custom.find((x) => x.id === id);
+  return c ? customToDef(c) : MAIL_DEFS.find((d) => d.id === id);
 }

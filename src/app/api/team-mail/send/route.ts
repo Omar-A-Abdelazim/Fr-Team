@@ -2,8 +2,8 @@ import { connection } from "next/server";
 import nodemailer from "nodemailer";
 import { json } from "@/lib/server/auth";
 import { validEmail } from "@/lib/server/mailer";
-import { mailDef, mailVars, renderTeamMail, type Focus } from "@/lib/team-mail";
-import { SITE, loadOverrides, loadRecipients, mailCaller, supportFor, writeLog } from "@/lib/server/team-mail-server";
+import { TEAM_ADMINS, audienceFor, buildSupport, findMail, mailVars, renderTeamMail, type Focus } from "@/lib/team-mail";
+import { SITE, loadRecipients, loadSaved, mailCaller, writeLog } from "@/lib/server/team-mail-server";
 
 export const maxDuration = 60;
 const MAX_PEOPLE = 80;
@@ -18,7 +18,8 @@ export async function POST(req: Request) {
   if (!user || !pass) return json({ error: "Sending from the site isn't set up yet." }, 503);
 
   const b = ((await req.json().catch(() => null)) ?? {}) as { id?: string; focus?: string; fields?: Record<string, unknown>; note?: string; to?: unknown; testTo?: unknown };
-  const def = mailDef(String(b.id ?? ""));
+  const saved = await loadSaved(token);
+  const def = findMail(String(b.id ?? ""), saved.custom);
   if (!def) return json({ error: "Unknown email." }, 400);
   const focus: Focus = b.focus === "emails" ? "emails" : "collect";
   const fields: Record<string, string> = {};
@@ -34,11 +35,11 @@ export async function POST(req: Request) {
   if (typeof b.testTo === "string" && b.testTo.trim()) {
     const to = b.testTo.trim();
     if (!validEmail(to)) return json({ error: "That test address doesn't look like an email." }, 400);
-    const team = await loadRecipients(token);
-    const support = supportFor(me, team);
-    const senderName = support[0].name || me.name;
+    const team = await loadRecipients(token, true);
+    const support = buildSupport(team);
+    const senderName = TEAM_ADMINS.find((a) => a.email === me.email.trim().toLowerCase())?.name ?? me.name;
     const sample = { name: me.name || "Test", logged: 12, scheduled: 0 };
-    const content = (await loadOverrides(token))[def.id] ?? def.defaults;
+    const content = saved.overrides[def.id] ?? def.defaults;
     const m = renderTeamMail({ def, content, vars: mailVars({ fields, focus, recipient: sample, sender: senderName }), fields, focus, recipientName: sample.name, note, site: SITE, support, sender: senderName });
     const t = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user, pass } });
     try {
@@ -53,13 +54,14 @@ export async function POST(req: Request) {
   if (!ids.length) return json({ error: "Pick at least one person." }, 400);
   if (ids.length > MAX_PEOPLE) return json({ error: `Send to ${MAX_PEOPLE} people or fewer at a time.` }, 400);
 
-  const team = await loadRecipients(token, def.audience === "all");
-  const chosen = ids.map((id) => team.find((t) => t.id === id)).filter((t): t is NonNullable<typeof t> => !!t && validEmail(t.email));
+  const team = await loadRecipients(token, true);
+  const allowed = audienceFor(def, team);
+  const chosen = ids.map((id) => allowed.find((t) => t.id === id)).filter((t): t is NonNullable<typeof t> => !!t && validEmail(t.email));
   if (!chosen.length) return json({ error: "None of the people you picked can receive email." }, 400);
 
-  const content = (await loadOverrides(token))[def.id] ?? def.defaults;
-  const support = supportFor(me, team);
-  const senderName = support[0].name || me.name;
+  const content = saved.overrides[def.id] ?? def.defaults;
+  const support = buildSupport(team);
+  const senderName = TEAM_ADMINS.find((a) => a.email === me.email.trim().toLowerCase())?.name ?? me.name;
   const transport = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user, pass }, pool: true, maxConnections: 2 });
   let sent = 0;
   const failed: string[] = [];

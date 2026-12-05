@@ -1,10 +1,11 @@
 "use client";
 
 import { Check, Search } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   COLLECT_SAFE,
+  audienceFor,
   FOCUS_OPTION,
   isBehind,
   type Focus,
@@ -27,13 +28,12 @@ function preselect(def: MailDef, list: MailRecipient[], f: Focus) {
   return new Set(list.filter((r) => (def.audience !== "progress" ? true : def.rule ? isBehind(r, f, def.rule) : false)).map((r) => r.id));
 }
 
-export function SendMail({ def, content, me, onClose, onSent }: { def: MailDef; content: MailContent; me: { name: string; role: string; position: string }; onClose: () => void; onSent: () => void }) {
-  const [people, setPeople] = useState<MailRecipient[] | null>(null);
-  const [error, setError] = useState("");
+export function SendMail({ def, content, me, all, onClose, onSent }: { def: MailDef; content: MailContent; me: { name: string; role: string; position: string }; all: MailRecipient[]; onClose: () => void; onSent: () => void }) {
+  const people = useMemo(() => audienceFor(def, all), [def, all]);
   const [focus, setFocus] = useState<Focus>("collect");
   const [fields, setFields] = useState<Record<string, string>>(Object.fromEntries(def.fields.map((f) => [f.key, f.default ?? ""])));
   const [note, setNote] = useState("");
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [picked, setPicked] = useState<Set<string>>(() => preselect(def, people, "collect"));
   const [q, setQ] = useState("");
   const [onlyBehind, setOnlyBehind] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -49,26 +49,16 @@ export function SendMail({ def, content, me, onClose, onSent }: { def: MailDef; 
   });
   const [testBusy, setTestBusy] = useState(false);
 
-  useEffect(() => {
-    mailApi<{ recipients: MailRecipient[] }>(`/api/team-mail/recipients${def.audience === "all" ? "?all=1" : ""}`)
-      .then((r) => {
-        setPeople(r.recipients);
-        setPicked(preselect(def, r.recipients, "collect"));
-      })
-      .catch((e) => setError(e instanceof Error ? e.message : "Couldn't load the team."));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   function changeFocus(f: Focus) {
     setFocus(f);
     setConfirm(false);
-    if (people) setPicked(preselect(def, people, f));
+    setPicked(preselect(def, people, f));
   }
 
   const progressive = def.audience === "progress";
   const visible = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return (people ?? []).filter((r) => (!t || r.name.toLowerCase().includes(t) || r.email.includes(t)) && (!onlyBehind || (def.rule && isBehind(r, focus, def.rule))));
+    return people.filter((r) => (!t || r.name.toLowerCase().includes(t) || r.email.includes(t)) && (!onlyBehind || (def.rule && isBehind(r, focus, def.rule))));
   }, [people, q, onlyBehind, focus, def.rule]);
   const allVisible = visible.length > 0 && visible.every((r) => picked.has(r.id));
   const missing = def.fields.filter((f) => f.required && !fields[f.key]?.trim());
@@ -161,7 +151,7 @@ export function SendMail({ def, content, me, onClose, onSent }: { def: MailDef; 
             ) : (
               <button
                 type="button"
-                disabled={busy || !people}
+                disabled={busy}
                 onClick={() => {
                   setTouched(true);
                   if (!blocked) setConfirm(true);
@@ -239,7 +229,7 @@ export function SendMail({ def, content, me, onClose, onSent }: { def: MailDef; 
                   {allVisible ? "Clear all" : q || onlyBehind ? "Select shown" : "Select all"}
                 </button>
                 {progressive && (
-                  <button type="button" onClick={() => setPicked(preselect(def, people ?? [], focus))} className="h-9 rounded-full border border-line px-3 text-sm font-semibold hover:bg-fg/5">
+                  <button type="button" onClick={() => setPicked(preselect(def, people, focus))} className="h-9 rounded-full border border-line px-3 text-sm font-semibold hover:bg-fg/5">
                     Only behind
                   </button>
                 )}
@@ -260,11 +250,7 @@ export function SendMail({ def, content, me, onClose, onSent }: { def: MailDef; 
             </div>
 
             <div className="mt-2 rounded-2xl border border-line">
-              {error ? (
-                <p role="alert" className="p-4 text-sm text-coral">{error}</p>
-              ) : !people ? (
-                <p className="p-4 text-sm text-muted">Loading the team…</p>
-              ) : visible.length === 0 ? (
+              {visible.length === 0 ? (
                 <p className="p-4 text-sm text-muted">No one matches. Clear the search or the filter.</p>
               ) : (
                 <ul className="divide-y divide-line">
@@ -295,7 +281,7 @@ export function SendMail({ def, content, me, onClose, onSent }: { def: MailDef; 
         </div>
 
         <div className={`${showPreview ? "block" : "hidden"} lg:block`}>
-          <MailPreview def={def} content={content} fields={fields} focus={focus} note={note} me={me} recipient={people?.find((r) => picked.has(r.id) && r.role === "member")} />
+          <MailPreview def={def} content={content} fields={fields} focus={focus} note={note} me={me} people={all} recipient={people.find((r) => picked.has(r.id) && r.role === "member")} />
         </div>
       </div>
     </Sheet>

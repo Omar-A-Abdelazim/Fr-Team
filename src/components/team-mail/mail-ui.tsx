@@ -6,14 +6,13 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { auth } from "@/lib/firebase/client";
 import { useScrollLock } from "@/lib/use-scroll-lock";
 import {
-  TEAM_ADMINS,
+  buildSupport,
   mailVars,
   renderTeamMail,
   type Focus,
   type MailContent,
   type MailDef,
   type MailRecipient,
-  type SupportPerson,
 } from "@/lib/team-mail";
 
 export async function mailApi<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -21,7 +20,7 @@ export async function mailApi<T>(path: string, init: RequestInit = {}): Promise<
   if (!token) throw new Error("Sign in again to continue.");
   const res = await fetch(path, { ...init, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...(init.headers ?? {}) } });
   const j = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(j.error ?? `Request failed (${res.status})`);
+  if (!res.ok) throw new Error(j.error ?? (res.status === 403 ? "The server refused this request (403). Reload the page and try again." : `Request failed (${res.status})`));
   return j;
 }
 
@@ -74,11 +73,6 @@ export function Sheet({ title, subtitle, onClose, footer, children, busy }: { ti
   );
 }
 
-export function supportPreview(me: { name: string; position: string; role: string }): SupportPerson[] {
-  const mine = me.name || "You";
-  return [{ name: mine, role: me.position || (me.role === "hr" ? "HR" : "FR Team") }, ...TEAM_ADMINS.map((a) => ({ name: a.name, role: a.fallbackPosition })).filter((a) => a.name !== mine)];
-}
-
 /** The email exactly as it will arrive, in an iframe, with a light/dark switch. */
 export function MailPreview({
   def,
@@ -87,6 +81,7 @@ export function MailPreview({
   focus,
   note = "",
   me,
+  people,
   recipient,
 }: {
   def: MailDef;
@@ -95,6 +90,7 @@ export function MailPreview({
   focus: Focus;
   note?: string;
   me: { name: string; position: string; role: string };
+  people: MailRecipient[];
   recipient?: Pick<MailRecipient, "name" | "logged" | "scheduled">;
 }) {
   const [mode, setMode] = useState<"light" | "dark">("light");
@@ -112,11 +108,11 @@ export function MailPreview({
       recipientName: sample.name,
       note,
       site: typeof window === "undefined" ? "" : window.location.origin,
-      support: supportPreview(me),
+      support: buildSupport(people),
       sender,
       mode,
     }).html;
-  }, [def, content, fields, focus, note, me, recipient, mode]);
+  }, [def, content, fields, focus, note, me, people, recipient, mode]);
 
   return (
     <div className="flex h-full flex-col">

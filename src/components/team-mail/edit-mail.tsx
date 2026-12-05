@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import type { MailContent, MailDef } from "@/lib/team-mail";
+import type { CustomMail, MailContent, MailDef, MailRecipient } from "@/lib/team-mail";
 import { MailPreview, Sheet, mailApi } from "./mail-ui";
 
 const input = "w-full rounded-xl border border-line bg-bg px-3 outline-none focus:border-sky";
@@ -12,6 +12,7 @@ export function EditMail({
   content,
   edited,
   me,
+  all,
   onClose,
   onSaved,
 }: {
@@ -20,7 +21,8 @@ export function EditMail({
   edited: boolean;
   me: { name: string; role: string; position: string };
   onClose: () => void;
-  onSaved: (o: Partial<Record<string, MailContent>>) => void;
+  all: MailRecipient[];
+  onSaved: (s: { overrides: Partial<Record<string, MailContent>>; custom: CustomMail[] }) => void;
 }) {
   const [c, setC] = useState(content);
   const [busy, setBusy] = useState(false);
@@ -31,18 +33,18 @@ export function EditMail({
   async function save(reset = false) {
     setBusy(true);
     try {
-      const r = await mailApi<{ overrides: Partial<Record<string, MailContent>> }>("/api/team-mail", {
+      const r = await mailApi<{ overrides: Partial<Record<string, MailContent>>; custom: CustomMail[] }>("/api/team-mail", {
         method: "PUT",
-        body: JSON.stringify(reset ? { id: def.id, reset: true } : { id: def.id, content: c }),
+        body: JSON.stringify(reset ? { action: "reset", id: def.id } : { action: "save", id: def.id, content: c }),
       });
-      onSaved(r.overrides);
+      onSaved(r);
     } catch (e) {
       toast.error("Couldn't save", { description: e instanceof Error ? e.message : "Try again in a moment." });
       setBusy(false);
     }
   }
 
-  const tokens = ["{name}", "{sender}", ...def.fields.map((f) => `{${f.key}}`), ...(def.askFocus ? ["{focus}", "{status}"] : [])];
+  const tokens = ["{name}", "{sender}", "{contacts}", ...def.fields.map((f) => `{${f.key}}`), ...(def.askFocus ? ["{focus}", "{status}"] : [])];
 
   return (
     <Sheet
@@ -52,7 +54,7 @@ export function EditMail({
       busy={busy}
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {edited ? (
+          {edited && !def.custom ? (
             <button type="button" disabled={busy} onClick={() => void save(true)} className="h-11 rounded-xl border border-line px-4 text-sm font-semibold hover:bg-fg/5 disabled:opacity-40">
               Back to the original wording
             </button>
@@ -94,7 +96,7 @@ export function EditMail({
             ))}
           </p>
         </div>
-        <MailPreview def={def} content={c} fields={{}} focus="collect" me={me} />
+        <MailPreview def={def} content={c} fields={{}} focus="collect" me={me} people={all} />
       </div>
     </Sheet>
   );
