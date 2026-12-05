@@ -14,6 +14,7 @@ import {
   type MailRecipient,
 } from "@/lib/team-mail";
 import { MailPreview, Sheet, mailApi } from "./mail-ui";
+import { SentScene } from "./sent-scene";
 
 const input = "w-full rounded-xl border border-line bg-bg px-3 outline-none focus:border-sky";
 
@@ -28,7 +29,7 @@ function preselect(def: MailDef, list: MailRecipient[], f: Focus) {
   return new Set(list.filter((r) => (def.audience !== "progress" ? true : def.rule ? isBehind(r, f, def.rule) : false)).map((r) => r.id));
 }
 
-export function SendMail({ def, content, me, all, onClose, onSent }: { def: MailDef; content: MailContent; me: { name: string; role: string; position: string }; all: MailRecipient[]; onClose: () => void; onSent: () => void }) {
+export function SendMail({ def, content, me, all, onClose, onSent }: { def: MailDef; content: MailContent; me: { name: string; role: string; position: string }; all: MailRecipient[]; onClose: () => void; onSent: (r: { kind: string; line: string }) => void }) {
   const people = useMemo(() => audienceFor(def, all), [def, all]);
   const [focus, setFocus] = useState<Focus>("collect");
   const [fields, setFields] = useState<Record<string, string>>(Object.fromEntries(def.fields.map((f) => [f.key, f.default ?? ""])));
@@ -47,7 +48,12 @@ export function SendMail({ def, content, me, all, onClose, onSent }: { def: Mail
       return "";
     }
   });
+  const [showNote, setShowNote] = useState(false);
+  const [showWho, setShowWho] = useState(false);
+  const [showTest, setShowTest] = useState(false);
   const [testBusy, setTestBusy] = useState(false);
+  const [testNote, setTestNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [scene, setScene] = useState<{ kind: string; line: string } | null>(null);
 
   function changeFocus(f: Focus) {
     setFocus(f);
@@ -93,8 +99,7 @@ export function SendMail({ def, content, me, all, onClose, onSent }: { def: Mail
         body: JSON.stringify({ id: def.id, focus, fields, note, to: [...picked] }),
       });
       if (r.failed.length) toast.warning(`Sent to ${r.sent}, but ${r.failed.length} failed`, { description: r.failed.join(", ") });
-      else toast.success(`Sent to ${r.sent} ${r.sent === 1 ? "person" : "people"}`);
-      onSent();
+      onSent({ kind: def.id, line: `Sent to ${r.sent} ${r.sent === 1 ? "person" : "people"}` });
     } catch (e) {
       toast.error("Couldn't send", { description: e instanceof Error ? e.message : "Try again in a moment." });
       setBusy(false);
@@ -102,11 +107,14 @@ export function SendMail({ def, content, me, all, onClose, onSent }: { def: Mail
   }
 
   async function sendTest() {
-    setTouched(true);
-    if (missing.length || badLink) return;
+    setTestNote(null);
     const to = testTo.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
-      toast.error("Type the email you want the test sent to.");
+      setTestNote({ ok: false, text: "Type the email you want the test sent to, like you@gmail.com." });
+      return;
+    }
+    if (badLink) {
+      setTestNote({ ok: false, text: `"${badLink.label}" must be a full link starting with https://` });
       return;
     }
     setTestBusy(true);
@@ -115,15 +123,23 @@ export function SendMail({ def, content, me, all, onClose, onSent }: { def: Mail
       try {
         localStorage.setItem("teamMailTestTo", to);
       } catch {}
-      toast.success(`Test sent to ${to}`, { description: "Open it on your phone in light and dark mode. No member got anything." });
+      setTestNote({ ok: true, text: `Sent to ${to}. Open it on your phone in light and dark mode. No member got anything.` });
+      setScene({ kind: def.id, line: "Test sent to you" });
     } catch (e) {
-      toast.error("Couldn't send the test", { description: e instanceof Error ? e.message : "Try again in a moment." });
+      setTestNote({ ok: false, text: e instanceof Error ? e.message : "Couldn't send the test. Try again in a moment." });
     } finally {
       setTestBusy(false);
     }
   }
 
   const n = picked.size;
+  const chosen = people.filter((r) => picked.has(r.id));
+  const summary =
+    n === 0
+      ? "No one is picked yet."
+      : n === people.length
+        ? `Everyone: ${n} ${n === 1 ? "person" : "people"}`
+        : `${chosen.slice(0, 3).map((r) => r.name.split(/\s+/)[0]).join(", ")}${n > 3 ? ` and ${n - 3} more` : ""} (${n} of ${people.length})`;
   const blocked = missing.length > 0 || !!badLink || n === 0;
 
   return (
@@ -200,41 +216,36 @@ export function SendMail({ def, content, me, all, onClose, onSent }: { def: Mail
             </label>
           ))}
 
+          {showNote ? (
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium">
               Extra note <span className="font-normal text-muted">(optional, added under the text)</span>
             </span>
             <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={1000} className={`${input} py-2.5`} />
           </label>
-
-          <section aria-labelledby="test-h" className="rounded-2xl border border-dashed border-line p-4">
-            <h3 id="test-h" className="text-sm font-medium">Test first</h3>
-            <p className="mt-0.5 text-xs text-muted">Sends this email only to the address you type, with sample numbers. No member gets anything.</p>
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              <label className="min-w-0 flex-1">
-                <span className="sr-only">Test email address</span>
-                <input type="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="you@gmail.com" autoComplete="email" className={`${input} h-11`} />
-              </label>
-              <button type="button" onClick={() => void sendTest()} disabled={testBusy || busy} className="h-11 rounded-xl border border-sky px-4 text-sm font-semibold text-sky hover:bg-sky/10 disabled:opacity-40">
-                {testBusy ? "Sending…" : "Send test"}
-              </button>
-            </div>
-          </section>
+          ) : (
+            <button type="button" onClick={() => setShowNote(true)} className="text-sm font-semibold text-sky hover:underline">
+              + Add a note under the text
+            </button>
+          )}
 
           <section aria-labelledby="who-h">
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              <h3 id="who-h" className="text-sm font-medium">Who gets it</h3>
-              <div className="flex gap-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line px-4 py-3">
+              <div className="min-w-0">
+                <h3 id="who-h" className="text-sm font-medium">Who gets it</h3>
+                <p className="truncate text-sm text-muted">{summary}</p>
+              </div>
+              <button type="button" onClick={() => setShowWho((v) => !v)} aria-expanded={showWho} className="h-9 rounded-full border border-line px-3 text-sm font-semibold hover:bg-fg/5">
+                {showWho ? "Done" : "Change"}
+              </button>
+            </div>
+            {showWho && (
+              <div className="mt-2">
+              <div className="flex flex-wrap justify-end gap-1.5">
                 <button type="button" onClick={toggleAll} disabled={!visible.length} className="h-9 rounded-full border border-line px-3 text-sm font-semibold hover:bg-fg/5 disabled:opacity-40">
                   {allVisible ? "Clear all" : q || onlyBehind ? "Select shown" : "Select all"}
                 </button>
-                {progressive && (
-                  <button type="button" onClick={() => setPicked(preselect(def, people, focus))} className="h-9 rounded-full border border-line px-3 text-sm font-semibold hover:bg-fg/5">
-                    Only behind
-                  </button>
-                )}
               </div>
-            </div>
             <div className="mt-2 flex flex-wrap gap-2">
               <label className="relative min-w-0 flex-1">
                 <span className="sr-only">Search people</span>
@@ -277,13 +288,41 @@ export function SendMail({ def, content, me, all, onClose, onSent }: { def: Mail
               )}
             </div>
             {def.audience === "progress" && <p className="mt-1.5 text-xs text-muted">Excuse someone by unticking them. They won&apos;t get this email.</p>}
+                        </div>
+            )}
           </section>
+
+          {!showTest ? (
+            <button type="button" onClick={() => setShowTest(true)} className="block text-sm font-semibold text-sky hover:underline">
+              Send a test to myself first
+            </button>
+          ) : (
+          <section aria-labelledby="test-h" className="rounded-2xl border border-dashed border-line p-4">
+            <h3 id="test-h" className="text-sm font-medium">Test first</h3>
+            <p className="mt-0.5 text-xs text-muted">Sends this email only to the address you type. Empty details use the hint text, so you can test without filling anything. No member gets anything.</p>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              <label className="min-w-0 flex-1">
+                <span className="sr-only">Test email address</span>
+                <input type="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="you@gmail.com" autoComplete="email" className={`${input} h-11`} />
+              </label>
+              <button type="button" onClick={() => void sendTest()} disabled={testBusy || busy} className="h-11 rounded-xl border border-sky px-4 text-sm font-semibold text-sky hover:bg-sky/10 disabled:opacity-40">
+                {testBusy ? "Sending…" : "Send test"}
+              </button>
+            </div>
+            {testNote && (
+              <p role={testNote.ok ? "status" : "alert"} className={`mt-2.5 rounded-xl px-3 py-2 text-sm ${testNote.ok ? "bg-mint/15 text-fg" : "bg-coral/15 text-fg"}`}>
+                {testNote.text}
+              </p>
+            )}
+          </section>
+          )}
         </div>
 
         <div className={`${showPreview ? "block" : "hidden"} lg:block`}>
           <MailPreview def={def} content={content} fields={fields} focus={focus} note={note} me={me} people={all} recipient={people.find((r) => picked.has(r.id) && r.role === "member")} />
         </div>
       </div>
+      {scene && <SentScene kind={scene.kind} line={scene.line} onDone={() => setScene(null)} />}
     </Sheet>
   );
 }

@@ -22,18 +22,21 @@ export async function POST(req: Request) {
   const def = findMail(String(b.id ?? ""), saved.custom);
   if (!def) return json({ error: "Unknown email." }, 400);
   const focus: Focus = b.focus === "emails" ? "emails" : "collect";
+  const isTest = typeof b.testTo === "string" && !!b.testTo.trim();
   const fields: Record<string, string> = {};
   for (const f of def.fields) {
-    const v = typeof b.fields?.[f.key] === "string" ? (b.fields[f.key] as string).trim().slice(0, 300) : "";
+    let v = typeof b.fields?.[f.key] === "string" ? (b.fields[f.key] as string).trim().slice(0, 300) : "";
+    // a test can leave details empty: the hint text stands in, so there is always something to look at
+    if (!v && isTest) v = f.default || f.placeholder || "";
     if (f.required && !v) return json({ error: `Fill in "${f.label}" first.` }, 400);
-    if (v && f.url && !/^https?:\/\/\S+$/i.test(v)) return json({ error: `"${f.label}" must be a full link starting with https://` }, 400);
+    if (v && f.url && !isTest && !/^https?:\/\/\S+$/i.test(v)) return json({ error: `"${f.label}" must be a full link starting with https://` }, 400);
     fields[f.key] = v;
   }
   const note = typeof b.note === "string" ? b.note.trim().slice(0, 1000) : "";
 
   // Test send: one email to an address the sender types, with sample progress numbers. Nothing is logged and no member is touched.
-  if (typeof b.testTo === "string" && b.testTo.trim()) {
-    const to = b.testTo.trim();
+  if (isTest) {
+    const to = String(b.testTo).trim();
     if (!validEmail(to)) return json({ error: "That test address doesn't look like an email." }, 400);
     const team = await loadRecipients(token, true);
     const support = buildSupport(team);

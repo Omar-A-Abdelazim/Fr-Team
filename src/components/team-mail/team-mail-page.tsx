@@ -7,6 +7,7 @@ import { MAIL_DEFS, customToDef, findMail, type CustomMail, type MailContent, ty
 import { EditMail } from "./edit-mail";
 import { MailPreview, Sheet, mailApi } from "./mail-ui";
 import { NewMail } from "./new-mail";
+import { SentScene } from "./sent-scene";
 import { SendMail } from "./send-mail";
 
 type Me = { name: string; role: string; position: string };
@@ -29,6 +30,7 @@ export function TeamMailPage() {
   const [adding, setAdding] = useState(false);
   const [opening, setOpening] = useState("");
   const [askDelete, setAskDelete] = useState("");
+  const [scene, setScene] = useState<{ kind: string; line: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -122,13 +124,11 @@ export function TeamMailPage() {
                   <Send className="size-4" aria-hidden />
                   {opening === d.id ? "Getting the team…" : "Send"}
                 </button>
-                <button type="button" disabled={!data} onClick={() => setOpen({ def: d, mode: "edit" })} className="inline-flex h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold hover:bg-fg/5 disabled:opacity-40">
+                <button type="button" disabled={!data} onClick={() => setOpen({ def: d, mode: "edit" })} aria-label={`Edit ${d.title}`} title="Edit the wording" className="grid size-10 place-items-center rounded-full border border-line hover:bg-fg/5 disabled:opacity-40">
                   <Pencil className="size-4" aria-hidden />
-                  Edit
                 </button>
-                <button type="button" disabled={!data} onClick={() => setOpen({ def: d, mode: "preview" })} className="inline-flex h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold hover:bg-fg/5 disabled:opacity-40">
+                <button type="button" disabled={!data} onClick={() => setOpen({ def: d, mode: "preview" })} aria-label={`Preview ${d.title}`} title="Preview" className="grid size-10 place-items-center rounded-full border border-line hover:bg-fg/5 disabled:opacity-40">
                   <Eye className="size-4" aria-hidden />
-                  Preview
                 </button>
                 {d.custom &&
                   (askDelete === d.id ? (
@@ -200,12 +200,14 @@ export function TeamMailPage() {
           me={data.me}
           all={data.people}
           onClose={() => setOpen(null)}
-          onSent={() => {
+          onSent={(r) => {
             setOpen(null);
+            setScene(r);
             void load();
           }}
         />
       )}
+      {scene && <SentScene kind={scene.kind} line={scene.line} onDone={() => setScene(null)} />}
       {data && adding && (
         <NewMail
           me={data.me}
