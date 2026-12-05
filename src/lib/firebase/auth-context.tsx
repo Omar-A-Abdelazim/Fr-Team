@@ -59,6 +59,16 @@ async function createProfile(u: User, name?: string) {
   });
 }
 
+/** One retry, because a dropped write here leaves a login with no profile and no approval request. */
+async function createProfileWithRetry(u: User, name?: string) {
+  try {
+    await createProfile(u, name);
+  } catch {
+    await new Promise((res) => setTimeout(res, 800));
+    await createProfile(u, name);
+  }
+}
+
 async function hasProfile(u: User) {
   return (await getDoc(doc(db, "users", u.uid))).exists();
 }
@@ -110,19 +120,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await fbSignOut(auth);
         throw new AuthFlowError("app/no-account");
       }
-      await createProfile(cred.user);
+      await createProfileWithRetry(cred.user);
     },
     async signInEmail(email, password) {
       const cred = await signInWithEmailAndPassword(auth, email, password);
       if (await hasProfile(cred.user)) return;
-      await fbSignOut(auth);
-      throw new AuthFlowError("app/no-account");
+      // Password accounts only come from Join the team. No profile means sign-up stopped halfway
+      // (page closed, connection dropped), so finish it now: the request goes to admins for approval.
+      await createProfileWithRetry(cred.user);
     },
     async signUpEmail(name, email, password) {
-      const cred = await createUserWithEmailAndPassword(auth, email, password);
-      await updateProfile(cred.user, { displayName: name });
+      let cred;
+      try {
+        cred = await createUserWithEmailAndPassword(auth, email, password);
+      } catch (e) {
+        if ((e as { code?: string }).code !== "auth/email-already-in-use") throw e;
+        // Maybe an earlier sign-up made the login but not the profile: finish it if the password matches.
+        try {
+          cred = await signInWithEmailAndPassword(auth, email, password);
+        } catch {
+          throw new AuthFlowError("app/half-signed-up");
+        }
+        if (await hasProfile(cred.user)) return;
+      }
+      await updateProfile(cred.user, { displayName: name }).catch(() => undefined);
       sendEmailVerification(cred.user).catch(() => undefined);
-      await createProfile(cred.user, name);
+      await createProfileWithRetry(cred.user, name);
     },
     async resetPassword(email) {
       // FR Hub's own designed email first; Firebase's plain one if the server can't send it
@@ -162,6 +185,7 @@ const MESSAGES: Record<string, string> = {
   "auth/wrong-password": "Email or password is wrong. Check them and try again.",
   "auth/user-not-found": "No account with this email yet. Use Join the team to request access.",
   "auth/email-already-in-use": "This email already has an account. Sign in instead.",
+  "app/half-signed-up": "This email already has an account, maybe from an earlier try. Go to Sign in and use Forgot password to set a new one.",
   "auth/weak-password": "Use a password with at least 6 characters.",
   "auth/invalid-email": "That email doesn't look right.",
   "auth/popup-closed-by-user": "The Google window was closed before signing in.",
