@@ -40,6 +40,14 @@ export function SendMail({ def, content, me, onClose, onSent }: { def: MailDef; 
   const [busy, setBusy] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [touched, setTouched] = useState(false);
+  const [testTo, setTestTo] = useState(() => {
+    try {
+      return localStorage.getItem("teamMailTestTo") ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const [testBusy, setTestBusy] = useState(false);
 
   useEffect(() => {
     mailApi<{ recipients: MailRecipient[] }>("/api/team-mail/recipients")
@@ -100,6 +108,28 @@ export function SendMail({ def, content, me, onClose, onSent }: { def: MailDef; 
     } catch (e) {
       toast.error("Couldn't send", { description: e instanceof Error ? e.message : "Try again in a moment." });
       setBusy(false);
+    }
+  }
+
+  async function sendTest() {
+    setTouched(true);
+    if (missing.length || badLink) return;
+    const to = testTo.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+      toast.error("Type the email you want the test sent to.");
+      return;
+    }
+    setTestBusy(true);
+    try {
+      await mailApi("/api/team-mail/send", { method: "POST", body: JSON.stringify({ id: def.id, focus, fields, note, testTo: to }) });
+      try {
+        localStorage.setItem("teamMailTestTo", to);
+      } catch {}
+      toast.success(`Test sent to ${to}`, { description: "Open it on your phone in light and dark mode. No member got anything." });
+    } catch (e) {
+      toast.error("Couldn't send the test", { description: e instanceof Error ? e.message : "Try again in a moment." });
+    } finally {
+      setTestBusy(false);
     }
   }
 
@@ -186,6 +216,20 @@ export function SendMail({ def, content, me, onClose, onSent }: { def: MailDef; 
             </span>
             <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={1000} className={`${input} py-2.5`} />
           </label>
+
+          <section aria-labelledby="test-h" className="rounded-2xl border border-dashed border-line p-4">
+            <h3 id="test-h" className="text-sm font-medium">Test first</h3>
+            <p className="mt-0.5 text-xs text-muted">Sends this email only to the address you type, with sample numbers. No member gets anything.</p>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              <label className="min-w-0 flex-1">
+                <span className="sr-only">Test email address</span>
+                <input type="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="you@gmail.com" autoComplete="email" className={`${input} h-11`} />
+              </label>
+              <button type="button" onClick={() => void sendTest()} disabled={testBusy || busy} className="h-11 rounded-xl border border-sky px-4 text-sm font-semibold text-sky hover:bg-sky/10 disabled:opacity-40">
+                {testBusy ? "Sending…" : "Send test"}
+              </button>
+            </div>
+          </section>
 
           <section aria-labelledby="who-h">
             <div className="flex flex-wrap items-end justify-between gap-2">
