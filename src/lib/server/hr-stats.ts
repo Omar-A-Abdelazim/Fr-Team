@@ -14,7 +14,7 @@ export const WEEKS = 12;
 
 type Doc = { name: string; fields: Record<string, FsValue> };
 
-async function all(token: string, collectionId: string, fields?: string[]) {
+export async function all(token: string, collectionId: string, fields?: string[]) {
   const res = await fetch(`${API}:runQuery`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },

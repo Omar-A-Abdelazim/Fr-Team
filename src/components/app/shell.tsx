@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/firebase/auth-context";
 import { ViewTransition, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
-import { Inbox, LibraryBig, UserCheck, BarChart3, Building2, CheckCheck, LogOut, Mail, Sparkles, Star, Trophy, Users } from "lucide-react";
+import { Inbox, LibraryBig, UserCheck, BarChart3, Building2, CheckCheck, LogOut, Mail, Send, Sparkles, Star, Trophy, Users } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
@@ -64,6 +64,7 @@ const ADMIN_NAV = [
   { href: "/admin/approvals", label: "New entries", icon: CheckCheck },
   { href: "/admin/insights", label: "Refusal insights", icon: Sparkles },
   { href: "/admin/emails", label: "Email composer", icon: Mail },
+  { href: "/admin/mails", label: "Team mails", icon: Send },
   { href: "/admin/templates", label: "Templates", icon: LibraryBig },
 ];
 
@@ -71,6 +72,7 @@ const HR_NAV = [
   { href: "/hr/overview", label: "Overview", icon: BarChart3 },
   { href: "/hr", label: "Team stats", icon: Users },
   { href: "/hr/ratings", label: "Weekly ratings", icon: Star },
+  { href: "/hr/mails", label: "Team mails", icon: Send },
 ];
 
 export function Shell({ children, variant }: { children: React.ReactNode; variant: "member" | "admin" | "hr" }) {

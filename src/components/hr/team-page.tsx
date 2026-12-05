@@ -17,6 +17,15 @@ const SORTS: { key: SortKey; label: string }[] = [
   { key: "name", label: "Name" },
 ];
 
+const COLS: { label: string; hint: string; value: (m: HrMemberStats) => number; strong?: boolean; tone?: string }[] = [
+  { label: "Points", hint: "total this month", value: (m) => m.points.total, strong: true },
+  { label: "This week", hint: "points in the current week", value: (m) => m.weekly[0]?.total ?? 0 },
+  { label: "Added", hint: "companies logged", value: (m) => m.logged },
+  { label: "Emails", hint: "sent to companies", value: (m) => m.emails.sent },
+  { label: "Replies", hint: "companies answered", value: (m) => m.emails.replied },
+  { label: "Deals", hint: "said yes", value: (m) => deals(m), tone: "text-mint" },
+];
+
 const deals = (m: HrMemberStats) => PARTNER_GROUPS.reduce((n, g) => n + m.groups[g].deals, 0);
 const refused = (m: HrMemberStats) => PARTNER_GROUPS.reduce((n, g) => n + m.groups[g].refused, 0);
 
@@ -83,7 +92,7 @@ export function HrTeamPage() {
         <div>
           <h1 className="font-display text-3xl font-bold">Team stats</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted">
-            Points and counts for every FR member since the month started (Wed 2 Dec, 10 PM). Company names and contact details stay with the FR team.
+            How every FR member is doing since this month started (Wed 2 Dec, 10 PM). You see counts only. Company names and contacts stay with the FR team.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -104,32 +113,35 @@ export function HrTeamPage() {
         <EmptyStats loading={loading || busy} />
       ) : (
         <>
-          <section aria-label="Team totals" className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          <section aria-label="Team totals" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {[
-              ["Members", rows.length],
-              ["Points this month", team.points],
-              ["Points this week", team.week],
-              ["Logged this month", team.logged],
-              ["Deals closed", team.deals],
-            ].map(([label, value]) => (
-              <div key={label} data-spot className="relative overflow-hidden rounded-2xl border border-line bg-raised p-4">
-                <p className="text-sm text-muted">{label}</p>
-                <p className="mt-1 font-display text-2xl font-bold tabular-nums">{value}</p>
+              { label: "Active members", value: rows.length, hint: "Approved FR members" },
+              { label: "Points this month", value: team.points, hint: `${team.week} of them this week` },
+              { label: "Companies added", value: team.logged, hint: "New companies logged this month" },
+              { label: "Deals closed", value: team.deals, hint: `${team.sent} emails sent so far` },
+            ].map((c) => (
+              <div key={c.label} data-spot className="relative overflow-hidden rounded-2xl border border-line bg-raised p-4">
+                <p className="text-sm font-medium text-muted">{c.label}</p>
+                <p className="mt-1 font-display text-4xl font-bold leading-none tabular-nums">{c.value}</p>
+                <p className="mt-2 text-xs text-muted">{c.hint}</p>
               </div>
             ))}
           </section>
 
-          <section aria-label="Companies by type" className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            {PARTNER_GROUPS.map((g) => (
-              <div key={g} data-spot className="relative overflow-hidden rounded-2xl border border-line bg-raised p-4">
-                <p className="text-sm font-semibold">{GROUP_LABEL[g]}</p>
-                <p className="mt-1 text-sm text-muted">
-                  <span className="font-display text-xl font-bold text-fg tabular-nums">{team.groups[g].logged}</span> logged
-                  <span className="mx-1.5">·</span>
-                  <span className="font-semibold text-fg tabular-nums">{team.groups[g].deals}</span> deals
-                </p>
-              </div>
-            ))}
+          <section aria-labelledby="types-h" className="rounded-3xl border border-line bg-raised p-5">
+            <h2 id="types-h" className="font-display text-lg font-semibold">By company type</h2>
+            <div className="mt-3 grid gap-x-8 gap-y-2 sm:grid-cols-2">
+              {PARTNER_GROUPS.map((g) => (
+                <div key={g} className="flex items-center justify-between gap-3 border-b border-line py-2 text-sm last:border-b-0 sm:[&:nth-last-child(2)]:border-b-0">
+                  <span className="font-medium">{GROUP_LABEL[g]}</span>
+                  <span className="text-muted">
+                    <b className="font-display text-lg font-bold text-fg tabular-nums">{team.groups[g].logged}</b> added
+                    <span className="mx-2 text-line">|</span>
+                    <b className="font-display text-lg font-bold text-mint tabular-nums">{team.groups[g].deals}</b> deals
+                  </span>
+                </div>
+              ))}
+            </div>
           </section>
 
           {inactive.length > 0 && (
@@ -171,55 +183,88 @@ export function HrTeamPage() {
             {rows.length === 0 ? (
               <p className="p-6 text-sm text-muted">No approved FR members yet.</p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[960px] text-sm">
-                  <thead className="text-left text-xs text-muted">
-                    <tr className="border-b border-line">
-                      <th className="px-5 py-3 font-medium">Member</th>
-                      <th className="px-3 py-3 text-right font-medium">Points</th>
-                      <th className="px-3 py-3 text-right font-medium">This week</th>
-                      {PARTNER_GROUPS.map((g) => (
-                        <th key={g} className="px-3 py-3 text-right font-medium" title="Logged / deals">{GROUP_LABEL[g]}</th>
-                      ))}
-                      <th className="px-3 py-3 text-right font-medium">Emails</th>
-                      <th className="px-3 py-3 text-right font-medium">Replies</th>
-                      <th className="px-3 py-3 text-right font-medium">Deals</th>
-                      <th className="px-3 py-3 text-right font-medium">Refusals</th>
-                      <th className="px-5 py-3 font-medium">Last active</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((m) => {
-                      const idle = daysSince(m.lastActive, now) >= INACTIVE_DAYS;
-                      return (
-                        <tr key={m.id} className="border-b border-line last:border-b-0 hover:bg-fg/[0.03]">
-                          <td className="px-5 py-3">
-                            <Link href={`/hr/members/${m.id}`} className="flex items-center gap-2.5 font-medium hover:underline">
-                              <MemberDot name={m.name} color={m.color} photoURL={m.photoURL} size={30} />
-                              <span className="truncate">{m.name}</span>
-                            </Link>
-                          </td>
-                          <td className="px-3 py-3 text-right font-display text-base font-bold tabular-nums">{m.points.total}</td>
-                          <td className="px-3 py-3 text-right tabular-nums">{m.weekly[0]?.total ?? 0}</td>
-                          {PARTNER_GROUPS.map((g) => (
-                            <td key={g} className="px-3 py-3 text-right tabular-nums">
-                              {m.groups[g].logged}
-                              <span className="text-muted"> / {m.groups[g].deals}</span>
-                            </td>
+              <>
+                {/* Phones: one card per member */}
+                <ul className="divide-y divide-line md:hidden">
+                  {rows.map((m) => {
+                    const idle = daysSince(m.lastActive, now) >= INACTIVE_DAYS;
+                    return (
+                      <li key={m.id} className="px-4 py-3.5">
+                        <Link href={`/hr/members/${m.id}`} className="flex items-center gap-3">
+                          <MemberDot name={m.name} color={m.color} photoURL={m.photoURL} size={36} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-medium">{m.name}</span>
+                            <span className={`block text-xs ${idle ? "text-amber" : "text-muted"}`}>Active {ago(m.lastActive, now).toLowerCase()}</span>
+                          </span>
+                          <span className="text-right">
+                            <span className="block font-display text-2xl font-bold leading-none tabular-nums">{m.points.total}</span>
+                            <span className="text-xs text-muted">points</span>
+                          </span>
+                        </Link>
+                        <dl className="mt-3 grid grid-cols-4 gap-2 text-center text-xs">
+                          {[
+                            ["This week", m.weekly[0]?.total ?? 0],
+                            ["Added", m.logged],
+                            ["Emails", m.emails.sent],
+                            ["Deals", deals(m)],
+                          ].map(([k, v]) => (
+                            <div key={k} className="rounded-xl bg-fg/[0.04] py-2">
+                              <dd className="font-display text-lg font-bold leading-none tabular-nums">{v}</dd>
+                              <dt className="mt-1 text-muted">{k}</dt>
+                            </div>
                           ))}
-                          <td className="px-3 py-3 text-right tabular-nums">{m.emails.sent}</td>
-                          <td className="px-3 py-3 text-right tabular-nums">{m.emails.replied}</td>
-                          <td className="px-3 py-3 text-right tabular-nums text-mint">{deals(m)}</td>
-                          <td className="px-3 py-3 text-right tabular-nums">{refused(m)}</td>
-                          <td className={`whitespace-nowrap px-5 py-3 ${idle ? "text-amber" : "text-muted"}`}>{ago(m.lastActive, now)}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                        </dl>
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                {/* Larger screens: table with a plain-language hint under each heading */}
+                <div className="hidden overflow-x-auto md:block">
+                  <table className="w-full text-sm">
+                    <thead className="text-left align-bottom">
+                      <tr className="border-b border-line">
+                        <th className="px-5 py-3 font-medium">Member</th>
+                        {COLS.map((c) => (
+                          <th key={c.label} className="px-3 py-3 text-right font-medium">
+                            {c.label}
+                            <span className="mt-0.5 block text-[11px] font-normal text-muted">{c.hint}</span>
+                          </th>
+                        ))}
+                        <th className="px-5 py-3 font-medium">
+                          Last active
+                          <span className="mt-0.5 block text-[11px] font-normal text-muted">last action on the site</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((m) => {
+                        const idle = daysSince(m.lastActive, now) >= INACTIVE_DAYS;
+                        return (
+                          <tr key={m.id} className="border-b border-line last:border-b-0 hover:bg-fg/[0.03]">
+                            <td className="px-5 py-3">
+                              <Link href={`/hr/members/${m.id}`} className="flex items-center gap-2.5 font-medium hover:underline">
+                                <MemberDot name={m.name} color={m.color} photoURL={m.photoURL} size={30} />
+                                <span className="truncate">{m.name}</span>
+                              </Link>
+                            </td>
+                            {COLS.map((c) => (
+                              <td key={c.label} className={`px-3 py-3 text-right tabular-nums ${c.strong ? "font-display text-lg font-bold" : ""} ${c.tone ?? ""}`}>
+                                {c.value(m)}
+                              </td>
+                            ))}
+                            <td className={`whitespace-nowrap px-5 py-3 ${idle ? "text-amber" : "text-muted"}`}>{ago(m.lastActive, now)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
-            <p className="border-t border-line px-5 py-3 text-xs text-muted">Type columns show companies logged / deals closed.</p>
+            <p className="border-t border-line px-5 py-3 text-xs text-muted">
+              Points come from approved companies added (1 to 5 each, by type), deals closed (10 to 15 each) and refusals logged with a reason (3 each). Open a member for the full breakdown. The CSV has every detail.
+            </p>
           </section>
         </>
       )}

@@ -1,0 +1,134 @@
+import { getCaller, isFail, json, FB_PROJECT, type Caller } from "@/lib/server/auth";
+import { fieldsOf, fromFs, serviceAccountReady, serviceToken, type FsValue } from "@/lib/server/gcp";
+import { all } from "@/lib/server/hr-stats";
+import { MONTH_START } from "@/lib/scoring";
+import { MAIL_DEFS, TEAM_ADMINS, type MailContent, type MailRecipient, type SupportPerson } from "@/lib/team-mail";
+
+const API = `https://firestore.googleapis.com/v1/projects/${FB_PROJECT}/databases/(default)/documents`;
+export const SITE = process.env.SITE_URL ?? "https://fr-team.vercel.app";
+
+/** HR accounts and admins can use team mails. Everyone else is turned away. */
+export async function mailCaller(req: Request): Promise<{ me: Caller; token: string } | Response> {
+  const me = await getCaller(req, { hr: true });
+  if (isFail(me)) return json({ error: me.error }, me.status);
+  if (me.role !== "hr" && me.role !== "admin") return json({ error: "Team mails are for HR and admins." }, 403);
+  if (!serviceAccountReady()) return json({ error: "The server isn't set up for team mails yet." }, 503);
+  return { me, token: await serviceToken() };
+}
+
+const ms = (v: unknown) => (typeof v === "string" ? Date.parse(v) || 0 : 0);
+
+export async function loadRecipients(token: string): Promise<MailRecipient[]> {
+  const [users, sponsors, logs, scheduled] = await Promise.all([
+    all(token, "users", ["name", "email", "role", "approved", "rejected", "position"]),
+    all(token, "sponsors", ["ownerId", "createdAt"]),
+    all(token, "emailLogs", ["senderId", "sentAt"]),
+    all(token, "scheduledEmails", ["senderId", "status", "sendAt"]),
+  ]);
+  const logged = new Map<string, number>();
+  for (const s of sponsors) if (ms(s.createdAt) >= MONTH_START) logged.set(String(s.ownerId), (logged.get(String(s.ownerId)) ?? 0) + 1);
+  const sched = new Map<string, number>();
+  const bump = (id: string) => sched.set(id, (sched.get(id) ?? 0) + 1);
+  for (const l of logs) if (ms(l.sentAt) >= MONTH_START) bump(String(l.senderId));
+  for (const e of scheduled) if (e.status === "scheduled" || e.status === "sending") bump(String(e.senderId));
+
+  const out: MailRecipient[] = [];
+  const seen = new Set<string>();
+  for (const u of users) {
+    const email = String(u.email ?? "").trim().toLowerCase();
+    if (!email || u.approved === false || u.rejected === true) continue;
+    const admin = TEAM_ADMINS.find((a) => a.email === email);
+    if (u.role === "hr") continue;
+    if (u.role === "admin" && !admin) continue;
+    seen.add(email);
+    out.push({
+      id: u.id,
+      name: admin?.name ?? String(u.name ?? ""),
+      email,
+      role: u.role === "admin" ? "admin" : "member",
+      position: String(u.position ?? "") || admin?.fallbackPosition || "",
+      logged: logged.get(u.id) ?? 0,
+      scheduled: sched.get(u.id) ?? 0,
+    });
+  }
+  for (const a of TEAM_ADMINS) {
+    if (seen.has(a.email)) continue;
+    out.push({ id: `admin:${a.email}`, name: a.name, email: a.email, role: "admin", position: a.fallbackPosition, logged: 0, scheduled: 0 });
+  }
+  return out.sort((x, y) => (x.role === y.role ? x.name.localeCompare(y.name) : x.role === "admin" ? -1 : 1));
+}
+
+/** The people listed under "FR team support": whoever is sending, plus Omar and Basmala. */
+export function supportFor(me: Caller, team: MailRecipient[]): SupportPerson[] {
+  const out: SupportPerson[] = [];
+  const mine = me.email.trim().toLowerCase();
+  const fixed = TEAM_ADMINS.find((a) => a.email === mine);
+  out.push({ name: fixed?.name ?? me.name, role: me.position || (me.role === "hr" ? "HR" : "FR Team") });
+  for (const a of TEAM_ADMINS) {
+    if (a.email === mine) continue;
+    const r = team.find((t) => t.email === a.email);
+    out.push({ name: a.name, role: r?.position || a.fallbackPosition });
+  }
+  return out;
+}
+
+// ---- saved edits to the wording ----------------------------------------------
+
+export type Overrides = Partial<Record<string, MailContent>>;
+
+export async function loadOverrides(token: string): Promise<Overrides> {
+  const res = await fetch(`${API}/settings/teamMail`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) return {};
+  const f = ((await res.json()) as { fields?: Record<string, FsValue> }).fields ?? {};
+  try {
+    const raw = JSON.parse(String(fromFs(f.templates) ?? "{}")) as Record<string, Partial<MailContent>>;
+    const out: Overrides = {};
+    for (const d of MAIL_DEFS) {
+      const o = raw[d.id];
+      if (o && typeof o === "object") out[d.id] = { ...d.defaults, ...Object.fromEntries(Object.entries(o).filter(([, v]) => typeof v === "string")) } as MailContent;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export async function saveOverrides(token: string, o: Overrides) {
+  const res = await fetch(`${API}/settings/teamMail?updateMask.fieldPaths=templates&updateMask.fieldPaths=updatedAt`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ fields: fieldsOf({ templates: JSON.stringify(o), updatedAt: new Date() }) }),
+  });
+  if (!res.ok) throw new Error(`Couldn't save (${res.status})`);
+}
+
+export async function recentLogs(token: string) {
+  const res = await fetch(`${API}:runQuery`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "teamMailLogs" }], orderBy: [{ field: { fieldPath: "at" }, direction: "DESCENDING" }], limit: 8 } }),
+  });
+  if (!res.ok) return [];
+  return ((await res.json()) as { document?: { name: string; fields: Record<string, FsValue> } }[])
+    .map((r) => r.document)
+    .filter((d): d is { name: string; fields: Record<string, FsValue> } => !!d)
+    .map((d) => {
+      const f = Object.fromEntries(Object.entries(d.fields).map(([k, v]) => [k, fromFs(v)])) as Record<string, unknown>;
+      return {
+        id: d.name.split("/").pop()!,
+        kind: String(f.kind ?? ""),
+        senderName: String(f.senderName ?? ""),
+        count: Number(f.count ?? 0),
+        failed: Number(f.failed ?? 0),
+        at: typeof f.at === "string" ? f.at : "",
+      };
+    });
+}
+
+export async function writeLog(token: string, data: Record<string, unknown>) {
+  await fetch(`${API}/teamMailLogs`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ fields: fieldsOf(data) }),
+  });
+}
