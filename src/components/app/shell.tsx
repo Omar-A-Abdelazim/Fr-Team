@@ -6,7 +6,8 @@ import { useAuth } from "@/lib/firebase/auth-context";
 import { ViewTransition, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
-import { Inbox, LibraryBig, UserCheck, BarChart3, Building2, CheckCheck, LogOut, Mail, Send, Sparkles, Star, Trophy, Users } from "lucide-react";
+import { Inbox, LibraryBig, ListChecks, UserCheck, BarChart3, Building2, CheckCheck, LogOut, Mail, Send, Sparkles, Star, Trophy, Users } from "lucide-react";
+import { reviewerOf } from "@/lib/review";
 import { Logo } from "@/components/brand/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
@@ -81,7 +82,9 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
   const { profile, signOut } = useAuth();
   const isAdmin = profile?.role === "admin";
   const name = profile?.name ?? "";
-  const nav = variant === "admin" ? ADMIN_NAV : variant === "hr" ? HR_NAV : MEMBER_NAV;
+  const baseNav = variant === "admin" ? ADMIN_NAV : variant === "hr" ? HR_NAV : MEMBER_NAV;
+  // the four data checkers get their page in whichever area they're in
+  const nav = variant !== "hr" && reviewerOf(profile) ? [...baseNav, { href: variant === "admin" ? "/admin/review" : "/app/review", label: "Data check", icon: ListChecks }] : baseNav;
   const home = profile?.role === "hr" ? "/hr/overview" : "/app";
   const reduce = !!useReducedMotion();
   const exact = nav.findIndex((n) => n.href === pathname);

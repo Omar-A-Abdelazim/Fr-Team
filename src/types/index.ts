@@ -52,6 +52,12 @@ export type Sponsor = {
   linkedin: string;
   phone: string;
   email: string;
+  /** Data check: who confirmed this entry is correct, and when (ISO). Null when not checked. */
+  checkedBy?: string | null;
+  checkedByName?: string | null;
+  checkedAt?: string | null;
+  /** The person behind the email or phone. Emails greet them by name instead of the company. */
+  contactName?: string;
   website: string;
   description: string;
   /** What the company is struggling with or missing; the AI builds the email's hook from it. */

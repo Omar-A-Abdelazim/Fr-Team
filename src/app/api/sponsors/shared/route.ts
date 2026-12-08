@@ -38,6 +38,7 @@ export async function POST(req: Request) {
     events: Array.isArray(d.events) ? (d.events.filter((x) => typeof x === "string").slice(0, 6) as EventTag[]) : [],
     website: str(d.website),
     email: str(d.email, 200),
+    contactName: str(d.contactName, 120),
     phone: str(d.phone, 60),
     facebook: str(d.facebook),
     instagram: str(d.instagram),

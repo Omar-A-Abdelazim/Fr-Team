@@ -379,7 +379,7 @@ export function EmailComposer() {
     const ids = new Set(toParam.split(",").map((x) => x.trim()).filter(Boolean));
     const rows = sponsors
       .filter((s) => ids.has(s.id) && s.ownerId === profile.id && !!s.email)
-      .map<Target>((s) => ({ id: uid(), company: s.name, email: s.email, contactName: "", context: s.description, sponsorId: s.id, painPoint: s.painPoint ?? "", origPain: s.painPoint ?? "", savePain: true }));
+      .map<Target>((s) => ({ id: uid(), company: s.name, email: s.email, contactName: s.contactName ?? "", context: s.description, sponsorId: s.id, painPoint: s.painPoint ?? "", origPain: s.painPoint ?? "", savePain: true }));
     if (rows.length === 0) return;
     // Sponsors load asynchronously, so this one-time preselect has to run after they arrive.
     /* eslint-disable react-hooks/set-state-in-effect */

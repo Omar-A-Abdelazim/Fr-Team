@@ -16,7 +16,7 @@ import { useScrollLock } from "@/lib/use-scroll-lock";
 
 export type SponsorDraft = Pick<
   Sponsor,
-  "name" | "partnerType" | "website" | "email" | "phone" | "facebook" | "instagram" | "linkedin" | "description"
+  "name" | "partnerType" | "website" | "email" | "phone" | "facebook" | "instagram" | "linkedin" | "description" | "contactName"
 > & { painPoint?: string; events: EventTag[] };
 
 const EMPTY: SponsorDraft = {
@@ -26,6 +26,7 @@ const EMPTY: SponsorDraft = {
   website: "",
   email: "",
   phone: "",
+  contactName: "",
   facebook: "",
   instagram: "",
   linkedin: "",
@@ -300,6 +301,7 @@ export function AddSponsor({
                     )}
                     {step === 2 && (
                       <>
+                        <Input label="Contact person" value={d.contactName ?? ""} onChange={set("contactName")} hint="Who the email or phone belongs to. Emails greet them by name." />
                         <Input label="Email" type="email" value={d.email} onChange={set("email")} />
                         <Input label="Phone" type="tel" value={d.phone} onChange={set("phone")} />
                         <Input label="LinkedIn" value={d.linkedin} onChange={set("linkedin")} />
@@ -431,6 +433,7 @@ export function EditSponsor({
   const [website, setWebsite] = useState(sponsor?.website ?? "");
   const [email, setEmail] = useState(sponsor?.email ?? "");
   const [phone, setPhone] = useState(sponsor?.phone ?? "");
+  const [contactName, setContactName] = useState(sponsor?.contactName ?? "");
   const [facebook, setFacebook] = useState(sponsor?.facebook ?? "");
   const [instagram, setInstagram] = useState(sponsor?.instagram ?? "");
   const [linkedin, setLinkedin] = useState(sponsor?.linkedin ?? "");
@@ -451,13 +454,14 @@ export function EditSponsor({
   async function submit() {
     if (!valid) return;
     setSaving(true);
-    const details: SponsorPatch = { name, partnerType, events, website, email, phone, facebook, instagram, linkedin, description };
+    const details: SponsorPatch = { name, partnerType, events, website, email, contactName, phone, facebook, instagram, linkedin, description };
     const ok = await onSave(memberMode ? details : {
       name,
       partnerType,
       events,
       website,
       email,
+      contactName,
       phone,
       facebook,
       instagram,
@@ -568,6 +572,7 @@ export function EditSponsor({
                 )}
                 {step === 1 && (
                   <>
+                    <Input label="Contact person" value={contactName} onChange={setContactName} hint="Who the email or phone belongs to" />
                     <Input label="Email" type="email" value={email} onChange={setEmail} />
                     <Input label="Phone" type="tel" value={phone} onChange={setPhone} />
                     <Input label="LinkedIn" value={linkedin} onChange={setLinkedin} />

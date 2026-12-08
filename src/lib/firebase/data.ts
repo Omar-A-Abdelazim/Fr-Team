@@ -101,7 +101,7 @@ export function useMembers(enabled = true) {
 export type NewSponsor = Pick<
   Sponsor,
   "name" | "partnerType" | "website" | "email" | "phone" | "facebook" | "instagram" | "linkedin" | "description"
-> & { painPoint?: string; events?: EventTag[] };
+> & { painPoint?: string; events?: EventTag[]; contactName?: string };
 
 /**
  * New sponsors count immediately (even when flagged as a possible different company after a contact match,
@@ -119,6 +119,7 @@ export async function createSponsor(
     name: input.name.trim(),
     website: input.website.trim(),
     email: input.email.trim(),
+    contactName: (input.contactName ?? "").trim(),
     phone: input.phone.trim(),
     facebook: input.facebook.trim(),
     instagram: input.instagram.trim(),
@@ -155,6 +156,7 @@ export type SponsorPatch = {
   events?: EventTag[];
   website?: string;
   email?: string;
+  contactName?: string;
   phone?: string;
   facebook?: string;
   instagram?: string;
@@ -179,6 +181,7 @@ export async function adminUpdateSponsor(
   if (patch.events !== undefined) update.events = patch.events;
   if (patch.website !== undefined) update.website = patch.website.trim();
   if (patch.email !== undefined) update.email = patch.email.trim();
+  if (patch.contactName !== undefined) update.contactName = patch.contactName.trim();
   if (patch.phone !== undefined) update.phone = patch.phone.trim();
   if (patch.facebook !== undefined) update.facebook = patch.facebook.trim();
   if (patch.instagram !== undefined) update.instagram = patch.instagram.trim();
