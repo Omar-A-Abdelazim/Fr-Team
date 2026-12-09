@@ -68,11 +68,8 @@ export async function POST(req: Request) {
     const r = await patch(H, matchId, { ...add, updatedAt: now });
     if (!r.ok) return json({ error: `Couldn't update the first entry (${r.status}).` }, 502);
   }
-  const r = await patch(H, id, {
-    ...common,
-    creditOnly: true,
-    email: "", phone: "", contactName: "", website: "", facebook: "", instagram: "", linkedin: "", description: "",
-  });
+  // keeps what they typed (for the record); as a credit it no longer shows in lists or the composer
+  const r = await patch(H, id, { ...common, creditOnly: true });
   if (!r.ok) return json({ error: `Couldn't save (${r.status}).` }, 502);
   return json({ ok: true, outcome: Object.keys(add).length ? "added" : "points", points, added: Object.keys(add) });
 }

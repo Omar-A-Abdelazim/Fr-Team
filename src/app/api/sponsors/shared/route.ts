@@ -71,10 +71,11 @@ export async function POST(req: Request) {
     outcome === "store"
       ? { ...draft, name: draft.name || String(existing.name ?? ""), partnerType: type, ...base }
       : {
-          name: String(existing.name ?? ""),
+          // keep what they typed so admins can compare it; credits never show in lists or the composer
+          ...draft,
+          name: draft.name || String(existing.name ?? ""),
           partnerType: type,
-          events: Array.isArray(existing.events) ? existing.events : [],
-          website: "", email: "", phone: "", facebook: "", instagram: "", linkedin: "", description: "",
+          events: draft.events.length ? draft.events : Array.isArray(existing.events) ? existing.events : [],
           creditOnly: true,
           ...base,
         };
