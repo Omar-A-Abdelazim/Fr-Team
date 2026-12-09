@@ -6,8 +6,8 @@ export type ReviewerKey = "omar" | "basmala" | "shehab" | "taher";
 export const REVIEWERS: { key: ReviewerKey; name: string; email?: string; match: RegExp }[] = [
   { key: "omar", name: "Omar", email: "omarahmedabdelazim2005@gmail.com", match: /^$/ },
   { key: "basmala", name: "Basmala", email: "basmala.a.attia@gmail.com", match: /^$/ },
-  { key: "shehab", name: "Shehab", match: /^(shehab|shihab|chehab|شهاب)/i },
-  { key: "taher", name: "Taher", match: /^(taher|tahir|طاهر)/i },
+  { key: "shehab", name: "Shehab", email: "shehabzekralla@gmail.com", match: /^$/ },
+  { key: "taher", name: "Taher", email: "mohamedtaherzidan562@gmail.com", match: /^$/ },
 ];
 
 /** Only Omar sees what the others deleted, so he can check behind them. */

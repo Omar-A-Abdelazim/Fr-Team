@@ -77,6 +77,8 @@ export type Sponsor = {
   sharedFrom?: string | null;
   /** A half-point credit for finding a company that's already on the site with nothing new to save. Never shown in lists. */
   creditOnly?: boolean;
+  /** A repeat an admin removed: a hidden entry worth REPEAT_PENALTY points. */
+  penalty?: boolean;
   statusHistory?: { status: SponsorStatus; by: string; at?: unknown }[];
   createdAt?: string;
   updatedAt: string;

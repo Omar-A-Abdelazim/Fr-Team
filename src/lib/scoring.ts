@@ -62,7 +62,11 @@ const isReasonedRefusal = (s: Sponsor) => s.status === "refused" && !!s.refusal?
  */
 export const MONTH_START = Date.parse("2026-12-02T22:00:00+02:00");
 
+/** Points taken off for logging the same company twice. */
+export const REPEAT_PENALTY = -1;
+
 function rawScore(s: Sponsor): ScoreParts {
+  if (s.penalty) return { collect: REPEAT_PENALTY, deal: 0, refusal: 0, total: REPEAT_PENALTY };
   const g = GROUP_OF[s.partnerType] ?? "Courses";
   const collect = s.approved ? (s.sharedFrom ? halfPoints(COLLECT_POINTS[g]) : COLLECT_POINTS[g]) : 0;
   const deal = isDeal(s) ? DEAL_POINTS[g] : 0;
@@ -81,7 +85,7 @@ export function scoreOf(s: Sponsor): ScoreParts {
 export function addEvent(p: ScoreParts, ev: { kind: "collect" | "deal" | "refusal"; points: number }) {
   p[ev.kind] += ev.points;
   p.total += ev.points;
-  if (ev.kind === "collect") p.companies = (p.companies ?? 0) + 1;
+  if (ev.kind === "collect" && ev.points > 0) p.companies = (p.companies ?? 0) + 1;
 }
 
 export function sumScores(list: Sponsor[]): ScoreParts {

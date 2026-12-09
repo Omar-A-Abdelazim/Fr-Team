@@ -12,6 +12,7 @@ import { STATUS_META, TYPE_COLOR } from "@/lib/constants";
 import { formatMatchedFields } from "@/lib/duplicates";
 import { useAuth } from "@/lib/firebase/auth-context";
 import { adminDeleteSponsor, adminUpdateSponsor, approveSponsor } from "@/lib/firebase/data";
+import { REPEAT_PENALTY } from "@/lib/scoring";
 import { formatScoreBreakdown, scoreOf, typeLabel } from "@/lib/scoring";
 import type { Sponsor } from "@/types";
 
@@ -42,6 +43,23 @@ export function ApprovalQueue({ sponsors, limit = 5 }: { sponsors: Sponsor[]; li
     } catch {
       setHandled((h) => h.filter((id) => id !== s.id));
       toast.error(`Couldn't confirm ${s.name}. Try again.`);
+    }
+  };
+
+  /** Same company logged again: remove it and take a point off its owner. */
+  const removeRepeat = async (s: Sponsor) => {
+    setHandled((h) => [...h, s.id]);
+    try {
+      const { auth } = await import("@/lib/firebase/client");
+      const token = await auth.currentUser?.getIdToken();
+      const res = await fetch("/api/sponsors/repeat", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ id: s.id }) });
+      const j = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(j.error ?? `Failed (${res.status})`);
+      toast.success(`Removed the repeat. ${s.ownerName} lost its points and ${Math.abs(REPEAT_PENALTY)} more.`);
+      if (comparing?.id === s.id) setComparing(null);
+    } catch (e) {
+      setHandled((h) => h.filter((id) => id !== s.id));
+      toast.error(e instanceof Error ? e.message : `Couldn't remove ${s.name}. Try again.`);
     }
   };
 
@@ -150,11 +168,12 @@ export function ApprovalQueue({ sponsors, limit = 5 }: { sponsors: Sponsor[]; li
                       </button>
                       <button
                         type="button"
-                        onClick={() => setDeleting(s)}
+                        onClick={() => void removeRepeat(s)}
+                        title={`Removes this entry and takes ${Math.abs(REPEAT_PENALTY)} more point off ${s.ownerName}`}
                         className="inline-flex h-9 items-center gap-1.5 rounded-full bg-coral/20 px-3 text-xs font-semibold text-coral transition-colors hover:bg-coral hover:text-[#071a33]"
                       >
                         <Trash2 className="size-3.5" aria-hidden />
-                        It&apos;s a duplicate
+                        Repeat: remove, {REPEAT_PENALTY} pt
                       </button>
                     </>
                   ) : (
@@ -233,7 +252,7 @@ export function ApprovalQueue({ sponsors, limit = 5 }: { sponsors: Sponsor[]; li
         busy={busy}
         onClose={() => setComparing(null)}
         onConfirmDifferent={() => comparing && void confirmEntry(comparing)}
-        onMarkDuplicate={() => comparing && setDeleting(comparing)}
+        onMarkDuplicate={() => comparing && void removeRepeat(comparing)}
       />
 
       <EditSponsor
