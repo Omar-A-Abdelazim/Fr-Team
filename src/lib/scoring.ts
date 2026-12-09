@@ -67,6 +67,7 @@ export const REPEAT_PENALTY = -1;
 
 function rawScore(s: Sponsor): ScoreParts {
   if (s.penalty) return { collect: REPEAT_PENALTY, deal: 0, refusal: 0, total: REPEAT_PENALTY };
+  if (typeof s.adjustment === "number") return { collect: s.adjustment, deal: 0, refusal: 0, total: s.adjustment };
   const g = GROUP_OF[s.partnerType] ?? "Courses";
   const collect = s.approved ? (s.sharedFrom ? halfPoints(COLLECT_POINTS[g]) : COLLECT_POINTS[g]) : 0;
   const deal = isDeal(s) ? DEAL_POINTS[g] : 0;
@@ -82,10 +83,10 @@ export function scoreOf(s: Sponsor): ScoreParts {
 }
 
 /** Adds one point event to a running total, counting the company when it's the data event. */
-export function addEvent(p: ScoreParts, ev: { kind: "collect" | "deal" | "refusal"; points: number }) {
+export function addEvent(p: ScoreParts, ev: { kind: "collect" | "deal" | "refusal"; points: number; adjust?: boolean }) {
   p[ev.kind] += ev.points;
   p.total += ev.points;
-  if (ev.kind === "collect" && ev.points > 0) p.companies = (p.companies ?? 0) + 1;
+  if (ev.kind === "collect" && ev.points > 0 && !ev.adjust) p.companies = (p.companies ?? 0) + 1;
 }
 
 export function sumScores(list: Sponsor[]): ScoreParts {
@@ -118,7 +119,7 @@ function toMs(v: unknown): number | null {
 }
 
 /** When each kind of point was earned, so points can be counted per week. */
-export function scoreEvents(s: Sponsor): { at: number; kind: "collect" | "deal" | "refusal"; points: number }[] {
+export function scoreEvents(s: Sponsor): { at: number; kind: "collect" | "deal" | "refusal"; points: number; adjust?: boolean }[] {
   const p = rawScore(s);
   const history = ((s as Sponsor & { statusHistory?: HistoryItem[] }).statusHistory ?? []).map((h) => ({
     status: h.status,
@@ -129,8 +130,8 @@ export function scoreEvents(s: Sponsor): { at: number; kind: "collect" | "deal" 
     history.filter((h) => statuses.includes(h.status) && h.at).reduce<number | null>((m, h) => Math.max(m ?? 0, h.at!), null) ??
     toMs(s.updatedAt) ??
     created;
-  const out: { at: number; kind: "collect" | "deal" | "refusal"; points: number }[] = [];
-  if (p.collect) out.push({ at: created, kind: "collect", points: p.collect });
+  const out: { at: number; kind: "collect" | "deal" | "refusal"; points: number; adjust?: boolean }[] = [];
+  if (p.collect) out.push({ at: created, kind: "collect", points: p.collect, ...(typeof s.adjustment === "number" ? { adjust: true } : {}) });
   if (p.deal) out.push({ at: lastAt(["accepted", "closed"]), kind: "deal", points: p.deal });
   if (p.refusal) out.push({ at: lastAt(["refused"]), kind: "refusal", points: p.refusal });
   return out.filter((e) => e.at >= MONTH_START);

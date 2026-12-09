@@ -81,6 +81,8 @@ export type Sponsor = {
   creditOnly?: boolean;
   /** A repeat an admin removed: a hidden entry worth REPEAT_PENALTY points. */
   penalty?: boolean;
+  /** A manual points correction by an admin (positive or negative). Hidden, points only. */
+  adjustment?: number | null;
   statusHistory?: { status: SponsorStatus; by: string; at?: unknown }[];
   createdAt?: string;
   updatedAt: string;

@@ -118,7 +118,7 @@ export function WinsTicker({ sponsors, members }: { sponsors: Sponsor[]; members
       const who = (s.ownerName || "Someone").split(" ")[0];
       for (const ev of scoreEvents(s)) {
         if (ev.kind === "deal") out.push({ id: `${s.id}-d`, at: ev.at, kind: "deal", text: `${who} closed ${s.name}`, pts: ev.points });
-        else if (ev.kind === "collect") out.push({ id: `${s.id}-c`, at: toMs(s.createdAt) || ev.at, kind: "new", text: s.penalty ? `${who} logged a company twice` : s.sharedFrom ? `${who} also found ${s.name}` : `${who} logged ${s.name}`, pts: ev.points });
+        else if (ev.kind === "collect") out.push({ id: `${s.id}-c`, at: toMs(s.createdAt) || ev.at, kind: "new", text: typeof s.adjustment === "number" ? `${who}: points corrected` : s.penalty ? `${who} logged a company twice` : s.sharedFrom ? `${who} also found ${s.name}` : `${who} logged ${s.name}`, pts: ev.points });
         else out.push({ id: `${s.id}-r`, at: ev.at, kind: "no", text: `${who} logged why ${s.name} said no`, pts: ev.points });
       }
     }

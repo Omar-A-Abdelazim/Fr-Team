@@ -140,6 +140,7 @@ export function MemberProfile() {
               <span className="rounded-full border border-line px-2 py-0.5 text-xs font-semibold capitalize">{member.role}</span>
             </p>
           </div>
+          {profile?.role === "admin" && <AdjustPoints memberId={member.id} name={member.name} />}
         </div>
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6">
           <Tile label="Logged" value={stats.logged} color="var(--fg)" />
@@ -382,6 +383,50 @@ export function MemberProfile() {
           }
         }}
       />
+    </div>
+  );
+}
+
+/** Admins: add or take off points by hand, with a reason. */
+function AdjustPoints({ memberId, name }: { memberId: string; name: string }) {
+  const [open, setOpen] = useState(false);
+  const [pts, setPts] = useState("");
+  const [why, setWhy] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true);
+    try {
+      const { auth } = await import("@/lib/firebase/client");
+      const token = await auth.currentUser?.getIdToken();
+      const res = await fetch("/api/points/adjust", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ memberId, points: Number(pts), reason: why }) });
+      const j = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(j.error ?? `Failed (${res.status})`);
+      toast.success(`${Number(pts) > 0 ? "+" : ""}${pts} points for ${name}`);
+      setOpen(false);
+      setPts("");
+      setWhy("");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!open)
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="ml-auto h-10 shrink-0 rounded-full border border-line px-4 text-sm font-semibold hover:bg-fg/5">
+        Adjust points
+      </button>
+    );
+  return (
+    <div className="ml-auto flex flex-wrap items-center gap-2">
+      <label className="sr-only" htmlFor="adj-pts">Points</label>
+      <input id="adj-pts" value={pts} onChange={(e) => setPts(e.target.value)} inputMode="numeric" placeholder="+15 or -3" className="h-10 w-28 rounded-xl border border-line bg-bg px-3 text-sm outline-none focus:border-sky" />
+      <label className="sr-only" htmlFor="adj-why">Reason</label>
+      <input id="adj-why" value={why} onChange={(e) => setWhy(e.target.value)} maxLength={120} placeholder="Reason" className="h-10 w-48 rounded-xl border border-line bg-bg px-3 text-sm outline-none focus:border-sky" />
+      <button type="button" disabled={busy || !Number(pts) || !why.trim()} onClick={() => void save()} className="h-10 rounded-xl bg-sky px-4 text-sm font-semibold text-[#071a33] disabled:opacity-40">
+        {busy ? "Saving…" : "Save"}
+      </button>
+      <button type="button" onClick={() => setOpen(false)} className="h-10 rounded-xl border border-line px-3 text-sm font-semibold hover:bg-fg/5">Cancel</button>
     </div>
   );
 }
