@@ -46,15 +46,35 @@ export function ApprovalQueue({ sponsors, limit = 5 }: { sponsors: Sponsor[]; li
     }
   };
 
+  const adminCall = async (path: string, id: string) => {
+    const { auth } = await import("@/lib/firebase/client");
+    const token = await auth.currentUser?.getIdToken();
+    const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ id }) });
+    const j = (await res.json().catch(() => ({}))) as { error?: string; outcome?: string; points?: number; added?: string[] };
+    if (!res.ok) throw new Error(j.error ?? `Failed (${res.status})`);
+    return j;
+  };
+
+  /** Same company found again: the finder keeps the points minus one. */
+  const sameMinusOne = async (s: Sponsor) => {
+    setHandled((h) => [...h, s.id]);
+    try {
+      const r = await adminCall("/api/sponsors/merge", s.id);
+      const what =
+        r.outcome === "store" ? "Different email, so it stays in their list." : r.outcome === "added" ? `Added ${r.added?.join(", ")} to the first entry.` : "Nothing new, points only.";
+      toast.success(`${s.ownerName}: ${r.points} points for ${s.name}`, { description: what });
+      if (comparing?.id === s.id) setComparing(null);
+    } catch (e) {
+      setHandled((h) => h.filter((id) => id !== s.id));
+      toast.error(e instanceof Error ? e.message : `Couldn't save ${s.name}. Try again.`);
+    }
+  };
+
   /** Same company logged again: remove it and take a point off its owner. */
   const removeRepeat = async (s: Sponsor) => {
     setHandled((h) => [...h, s.id]);
     try {
-      const { auth } = await import("@/lib/firebase/client");
-      const token = await auth.currentUser?.getIdToken();
-      const res = await fetch("/api/sponsors/repeat", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ id: s.id }) });
-      const j = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(j.error ?? `Failed (${res.status})`);
+      await adminCall("/api/sponsors/repeat", s.id);
       toast.success(`Removed the repeat. ${s.ownerName} lost its points and ${Math.abs(REPEAT_PENALTY)} more.`);
       if (comparing?.id === s.id) setComparing(null);
     } catch (e) {
@@ -161,31 +181,29 @@ export function ApprovalQueue({ sponsors, limit = 5 }: { sponsors: Sponsor[]; li
                       <button
                         type="button"
                         onClick={() => void confirmEntry(s)}
+                        title="They're different companies. Full points."
                         className="inline-flex h-9 items-center gap-1.5 rounded-full bg-mint/20 px-3 text-xs font-semibold text-mint transition-colors hover:bg-mint hover:text-[#071a33]"
                       >
                         <Check className="size-3.5" aria-hidden />
-                        Confirm different
+                        Different: full points
                       </button>
-{sponsors.find((x) => x.id === flag.matchId)?.ownerId === s.ownerId ? (
-                        <button
-                          type="button"
-                          onClick={() => void removeRepeat(s)}
-                          title={`${s.ownerName} logged this company twice. Removes it and takes ${Math.abs(REPEAT_PENALTY)} more point off.`}
-                          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-coral/20 px-3 text-xs font-semibold text-coral transition-colors hover:bg-coral hover:text-[#071a33]"
-                        >
-                          <Trash2 className="size-3.5" aria-hidden />
-                          Logged twice: remove, {REPEAT_PENALTY} pt
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setDeleting(s)}
-                          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-coral/20 px-3 text-xs font-semibold text-coral transition-colors hover:bg-coral hover:text-[#071a33]"
-                        >
-                          <Trash2 className="size-3.5" aria-hidden />
-                          It&apos;s a duplicate
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => void sameMinusOne(s)}
+                        title="Same company found again. One point less. A different email stays theirs; anything else new goes to the first entry."
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-amber/20 px-3 text-xs font-semibold text-amber transition-colors hover:bg-amber hover:text-[#071a33]"
+                      >
+                        Same: points -1
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void removeRepeat(s)}
+                        title={`A repeat. Removes it with its points and takes ${Math.abs(REPEAT_PENALTY)} more point off ${s.ownerName}.`}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-coral/20 px-3 text-xs font-semibold text-coral transition-colors hover:bg-coral hover:text-[#071a33]"
+                      >
+                        <Trash2 className="size-3.5" aria-hidden />
+                        Repeat: remove, {REPEAT_PENALTY} pt
+                      </button>
                     </>
                   ) : (
                     <motion.button
@@ -263,11 +281,8 @@ export function ApprovalQueue({ sponsors, limit = 5 }: { sponsors: Sponsor[]; li
         busy={busy}
         onClose={() => setComparing(null)}
         onConfirmDifferent={() => comparing && void confirmEntry(comparing)}
-        onMarkDuplicate={() => {
-          if (!comparing) return;
-          if (comparedMatch?.ownerId === comparing.ownerId) void removeRepeat(comparing);
-          else setDeleting(comparing);
-        }}
+        onMarkDuplicate={() => comparing && void removeRepeat(comparing)}
+        onSameMinusOne={() => comparing && void sameMinusOne(comparing)}
       />
 
       <EditSponsor

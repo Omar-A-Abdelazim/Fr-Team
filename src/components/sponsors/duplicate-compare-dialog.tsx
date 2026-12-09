@@ -50,6 +50,8 @@ type Props = {
   /** Admin flow */
   onConfirmDifferent?: () => void;
   onMarkDuplicate?: () => void;
+  /** Admin: same company found again, points minus one */
+  onSameMinusOne?: () => void;
 };
 
 const CONTACT_ROWS: { key: DuplicateField; label: string }[] = [
@@ -163,6 +165,7 @@ export function DuplicateCompareDialog({
   onDifferentCompany,
   onConfirmDifferent,
   onMarkDuplicate,
+  onSameMinusOne,
 }: Props) {
   const reduce = !!useReducedMotion();
   const [page, setPage] = useState(0);
@@ -305,15 +308,25 @@ export function DuplicateCompareDialog({
                     onClick={onMarkDuplicate}
                     className="h-11 rounded-xl border border-coral/50 bg-coral/15 px-4 text-sm font-semibold text-coral hover:bg-coral hover:text-[#071a33] disabled:opacity-40"
                   >
-                    It&apos;s a duplicate
+                    Repeat: remove, -1 pt
                   </button>
+                  {onSameMinusOne && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={onSameMinusOne}
+                      className="h-11 rounded-xl border border-amber/50 bg-amber/15 px-4 text-sm font-semibold hover:bg-amber hover:text-[#071a33] disabled:opacity-40"
+                    >
+                      Same: points -1
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={busy}
                     onClick={onConfirmDifferent}
                     className="h-11 rounded-xl bg-mint px-5 text-sm font-semibold text-[#071a33] hover:brightness-105 disabled:opacity-40"
                   >
-                    {busy ? "Saving…" : "Confirm different"}
+                    {busy ? "Saving…" : "Different: full points"}
                   </button>
                 </>
               )}
