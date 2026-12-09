@@ -1,5 +1,6 @@
-// Data check: the four people who clean up logged companies. Every company is assigned to one of them for good
-// (by its id), so the split stays the same as new companies come in. Anyone of the four can still help on another's list.
+// Data check: the four people who clean up logged companies. Companies are dealt out in turn, oldest first
+// (Omar, Basmala, Shehab, Taher, then again), always to whoever has the fewest, so the lists stay even.
+// Once dealt, a company keeps its checker (saved on it), so deleting one never reshuffles the others.
 
 export type ReviewerKey = "omar" | "basmala" | "shehab" | "taher";
 
@@ -23,11 +24,26 @@ export function reviewerOf(p: { email?: string | null; name?: string | null; rol
   return REVIEWERS.find((r) => !r.email && r.match.test(name))?.key ?? null;
 }
 
-/** Stable owner of a company in the split. */
-export function assignedTo(id: string): ReviewerKey {
-  let h = 0;
-  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
-  return REVIEWERS[h % REVIEWERS.length].key;
+const KEYS = new Set<string>(["omar", "basmala", "shehab", "taher"]);
+
+/** Who checks each company: the saved checker, or the next in turn for companies not dealt out yet. */
+export function splitAmong(list: { id: string; createdAt?: string | null; reviewer?: string | null }[]) {
+  const out = new Map<string, ReviewerKey>();
+  const count = Object.fromEntries(REVIEWERS.map((r) => [r.key, 0])) as Record<ReviewerKey, number>;
+  const fresh: typeof list = [];
+  for (const s of list) {
+    if (s.reviewer && KEYS.has(s.reviewer)) {
+      out.set(s.id, s.reviewer as ReviewerKey);
+      count[s.reviewer as ReviewerKey]++;
+    } else fresh.push(s);
+  }
+  fresh.sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? "") || a.id.localeCompare(b.id));
+  for (const s of fresh) {
+    const next = REVIEWERS.reduce((m, r) => (count[r.key] < count[m.key] ? r : m), REVIEWERS[0]).key;
+    out.set(s.id, next);
+    count[next]++;
+  }
+  return out;
 }
 
 export const reviewerName = (k: ReviewerKey) => REVIEWERS.find((r) => r.key === k)?.name ?? k;

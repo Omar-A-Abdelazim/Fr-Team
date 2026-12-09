@@ -166,15 +166,26 @@ export function ApprovalQueue({ sponsors, limit = 5 }: { sponsors: Sponsor[]; li
                         <Check className="size-3.5" aria-hidden />
                         Confirm different
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => void removeRepeat(s)}
-                        title={`Removes this entry and takes ${Math.abs(REPEAT_PENALTY)} more point off ${s.ownerName}`}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-coral/20 px-3 text-xs font-semibold text-coral transition-colors hover:bg-coral hover:text-[#071a33]"
-                      >
-                        <Trash2 className="size-3.5" aria-hidden />
-                        Repeat: remove, {REPEAT_PENALTY} pt
-                      </button>
+{sponsors.find((x) => x.id === flag.matchId)?.ownerId === s.ownerId ? (
+                        <button
+                          type="button"
+                          onClick={() => void removeRepeat(s)}
+                          title={`${s.ownerName} logged this company twice. Removes it and takes ${Math.abs(REPEAT_PENALTY)} more point off.`}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-coral/20 px-3 text-xs font-semibold text-coral transition-colors hover:bg-coral hover:text-[#071a33]"
+                        >
+                          <Trash2 className="size-3.5" aria-hidden />
+                          Logged twice: remove, {REPEAT_PENALTY} pt
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setDeleting(s)}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-coral/20 px-3 text-xs font-semibold text-coral transition-colors hover:bg-coral hover:text-[#071a33]"
+                        >
+                          <Trash2 className="size-3.5" aria-hidden />
+                          It&apos;s a duplicate
+                        </button>
+                      )}
                     </>
                   ) : (
                     <motion.button
@@ -252,7 +263,11 @@ export function ApprovalQueue({ sponsors, limit = 5 }: { sponsors: Sponsor[]; li
         busy={busy}
         onClose={() => setComparing(null)}
         onConfirmDifferent={() => comparing && void confirmEntry(comparing)}
-        onMarkDuplicate={() => comparing && void removeRepeat(comparing)}
+        onMarkDuplicate={() => {
+          if (!comparing) return;
+          if (comparedMatch?.ownerId === comparing.ownerId) void removeRepeat(comparing);
+          else setDeleting(comparing);
+        }}
       />
 
       <EditSponsor

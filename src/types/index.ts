@@ -54,6 +54,8 @@ export type Sponsor = {
   email: string;
   /** Data check: who confirmed this entry is correct, and when (ISO). Null when not checked. */
   checkedBy?: string | null;
+  /** Data check: which of the four checks this company (omar, basmala, shehab, taher). */
+  reviewer?: string | null;
   checkedByName?: string | null;
   checkedAt?: string | null;
   /** The person behind the email or phone. Emails greet them by name instead of the company. */

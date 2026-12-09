@@ -159,6 +159,7 @@ export function AddSponsor({
   onSave,
   pool,
   ownerName = "Member",
+  ownerId,
   onShared,
 }: {
   open: boolean;
@@ -166,6 +167,7 @@ export function AddSponsor({
   onSave: (d: SponsorDraft, flag?: DuplicateFlag | null) => Promise<boolean>;
   pool: Sponsor[];
   ownerName?: string;
+  ownerId?: string;
   /** Called after a same-company find was saved, so the page can react. */
   onShared?: (r: { outcome: "store" | "phone" | "credit"; points: number; name: string }) => void;
 }) {
@@ -374,12 +376,14 @@ export function AddSponsor({
         onClose={() => setMatches([])}
         sameCompanyInfo={(m) => {
           if (!m.existing) return { label: "It's the same company", hint: "" };
+          if (ownerId && m.existing.ownerId === ownerId)
+            return { label: "I already logged it, don't save", hint: "You logged this company before. Logging it twice takes points off, so it won't be saved again." };
           const o = sharedOutcome(d, m.existing);
           return { label: `Same company, +${sharedPoints(m.existing.partnerType)} pts`, hint: `${SHARED_TEXT[o]} Admins check these finds and can remove them.` };
         }}
         onSameCompany={(m) => {
           const ex = m.existing;
-          if (!ex?.id) {
+          if (!ex?.id || (ownerId && ex.ownerId === ownerId)) {
             setMatches([]);
             close();
             return;

@@ -14,6 +14,7 @@ const EASE = [0.16, 1, 0.3, 1] as const;
 
 export type CompareEntry = {
   id?: string;
+  ownerId?: string;
   name: string;
   partnerType: PartnerType;
   ownerName: string;
@@ -304,7 +305,7 @@ export function DuplicateCompareDialog({
                     onClick={onMarkDuplicate}
                     className="h-11 rounded-xl border border-coral/50 bg-coral/15 px-4 text-sm font-semibold text-coral hover:bg-coral hover:text-[#071a33] disabled:opacity-40"
                   >
-                    It&apos;s a repeat: remove, -1 pt
+                    It&apos;s a duplicate
                   </button>
                   <button
                     type="button"

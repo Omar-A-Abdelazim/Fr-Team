@@ -1,7 +1,9 @@
 import { connection } from "next/server";
 import { json } from "@/lib/server/auth";
 import { fieldsOf, type FsValue } from "@/lib/server/gcp";
+import { all } from "@/lib/server/hr-stats";
 import { API, reviewCaller } from "@/lib/server/review-server";
+import { splitAmong } from "@/lib/review";
 import type { EventTag, PartnerType } from "@/types";
 
 // Data check actions on any company: mark checked or not, fix its details, or delete it.
@@ -20,6 +22,22 @@ export async function POST(req: Request) {
   const id = typeof b.id === "string" ? b.id.replace(/[^\w-]/g, "").slice(0, 100) : "";
   if (!id) return json({ error: "Which company?" }, 400);
   const now = new Date();
+
+  if (b.action === "assign") {
+    const list = (await all(token, "sponsors", ["createdAt", "reviewer", "creditOnly"])).filter((x) => x.creditOnly !== true);
+    const split = splitAmong(list.map((x) => ({ id: x.id, createdAt: typeof x.createdAt === "string" ? x.createdAt : "", reviewer: typeof x.reviewer === "string" ? x.reviewer : null })));
+    const todo = list.filter((x) => !x.reviewer);
+    for (let i = 0; i < todo.length; i += 400) {
+      const writes = todo.slice(i, i + 400).map((x) => ({
+        update: { name: `${API.replace("https://firestore.googleapis.com/v1/", "")}/sponsors/${x.id}`, fields: fieldsOf({ reviewer: split.get(x.id) }) },
+        updateMask: { fieldPaths: ["reviewer"] },
+        currentDocument: { exists: true },
+      }));
+      const r = await fetch(`${API}:commit`, { method: "POST", headers: H, body: JSON.stringify({ writes }) });
+      if (!r.ok) return json({ error: `Couldn't save the split (${r.status}).` }, 502);
+    }
+    return json({ ok: true, assigned: todo.length });
+  }
 
   const patch = async (fields: Record<string, unknown>) => {
     const mask = Object.keys(fields).map((k) => `updateMask.fieldPaths=${k}`).join("&");

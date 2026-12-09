@@ -8,7 +8,7 @@ import { Sheet, mailApi } from "@/components/team-mail/mail-ui";
 import { TYPE_COLOR } from "@/lib/constants";
 import { useAuth } from "@/lib/firebase/auth-context";
 import { useSponsors, type SponsorPatch } from "@/lib/firebase/data";
-import { DELETION_REVIEWER, REVIEWERS, assignedTo, reviewerName, reviewerOf, type ReviewerKey } from "@/lib/review";
+import { DELETION_REVIEWER, REVIEWERS, reviewerName, reviewerOf, splitAmong, type ReviewerKey } from "@/lib/review";
 import { GROUP_LABEL, GROUP_OF, collectPointsFor } from "@/lib/scoring";
 import type { Sponsor } from "@/types";
 
@@ -32,11 +32,19 @@ export function ReviewPage() {
   const [deleting, setDeleting] = useState<Sponsor | null>(null);
   const [why, setWhy] = useState("");
 
+  const split = useMemo(() => splitAmong(sponsors), [sponsors]);
   const groups = useMemo(() => {
     const g = Object.fromEntries(REVIEWERS.map((r) => [r.key, [] as Sponsor[]])) as Record<ReviewerKey, Sponsor[]>;
-    for (const s of sponsors) g[assignedTo(s.id)].push(s);
+    for (const s of sponsors) g[split.get(s.id)!].push(s);
     return g;
-  }, [sponsors]);
+  }, [sponsors, split]);
+
+  // Save the split for companies not dealt out yet, so it never moves after that.
+  const fresh = useMemo(() => sponsors.filter((s) => !s.reviewer).length, [sponsors]);
+  useEffect(() => {
+    if (!me || loading || fresh === 0) return;
+    mailApi("/api/review", { method: "POST", body: JSON.stringify({ action: "assign", id: "all" }) }).catch(() => {});
+  }, [me, loading, fresh]);
 
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -162,7 +170,7 @@ export function ReviewPage() {
                       <span className="rounded-full px-2 py-0.5 text-[11px] font-medium" style={{ color: TYPE_COLOR[s.partnerType], background: `color-mix(in srgb, ${TYPE_COLOR[s.partnerType]} 15%, transparent)` }}>
                         {GROUP_LABEL[t] ?? t}
                       </span>
-                      {tab === "all" && <span className="text-xs text-muted">· {reviewerName(assignedTo(s.id))}&apos;s list</span>}
+                      {tab === "all" && <span className="text-xs text-muted">· {reviewerName(split.get(s.id)!)}&apos;s list</span>}
                     </div>
                     <dl className={`mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted ${done ? "line-through" : ""}`}>
                       <div className="flex items-center gap-1.5">

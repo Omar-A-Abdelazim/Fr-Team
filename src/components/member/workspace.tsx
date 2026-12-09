@@ -313,6 +313,7 @@ export function Workspace() {
         onClose={() => setAdding(false)}
         pool={sponsors}
         ownerName={me.name}
+        ownerId={me.id}
         onSave={async (d, flag) => {
           try {
             await createSponsor(d, { id: me.id, name: me.name }, flag);
