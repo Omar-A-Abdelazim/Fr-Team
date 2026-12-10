@@ -6,7 +6,7 @@ import { API, reviewCaller } from "@/lib/server/review-server";
 
 // What the data checkers deleted. Omar only. He can bring a company back exactly as it was.
 
-const KEEP = ["name", "partnerType", "ownerName", "email", "contactName", "phone", "website", "deletedByName", "deletedAt", "deleteReason", "points"];
+const KEEP = ["reviewer", "name", "partnerType", "ownerName", "email", "contactName", "phone", "website", "deletedByName", "deletedAt", "deleteReason", "points"];
 
 async function guard(req: Request) {
   const auth = await reviewCaller(req);
@@ -17,6 +17,19 @@ async function guard(req: Request) {
 
 export async function GET(req: Request) {
   await connection();
+  // ?counts=1: how many each checker filtered out. Open to all four; the full list is Omar's only.
+  if (new URL(req.url).searchParams.get("counts") === "1") {
+    const a = await reviewCaller(req);
+    if (a instanceof Response) return a;
+    const r = await fetch(`${API}/deletedSponsors?pageSize=1000&mask.fieldPaths=reviewer`, { headers: { Authorization: `Bearer ${a.token}` } });
+    const docs = r.ok ? (((await r.json()) as { documents?: { fields?: Record<string, FsValue> }[] }).documents ?? []) : [];
+    const counts: Record<string, number> = {};
+    for (const d of docs) {
+      const k = String(fromFs(d.fields?.reviewer) ?? "");
+      if (k) counts[k] = (counts[k] ?? 0) + 1;
+    }
+    return json({ counts });
+  }
   const auth = await guard(req);
   if (auth instanceof Response) return auth;
   const res = await fetch(`${API}/deletedSponsors?pageSize=300`, { headers: { Authorization: `Bearer ${auth.token}` } });

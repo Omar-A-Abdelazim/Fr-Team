@@ -1,11 +1,12 @@
 "use client";
 
-import { Check, Mail, Pencil, Phone, RotateCcw, Search, Trash2, User, X } from "lucide-react";
+import { CalendarDays, Check, Mail, Pencil, Phone, RotateCcw, Search, Trash2, User, X } from "lucide-react";
+import { Facebook, Instagram, Linkedin } from "@/components/all-sponsors/icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { EditSponsor } from "@/components/member/add-sponsor";
 import { Sheet, mailApi } from "@/components/team-mail/mail-ui";
-import { TYPE_COLOR } from "@/lib/constants";
+import { EVENT_META, TYPE_COLOR } from "@/lib/constants";
 import { useAuth } from "@/lib/firebase/auth-context";
 import { useSponsors, type SponsorPatch } from "@/lib/firebase/data";
 import { DELETION_REVIEWER, REVIEWERS, reviewerName, reviewerOf, splitAmong, type ReviewerKey } from "@/lib/review";
@@ -20,6 +21,13 @@ const when = (iso?: string | null) => {
   return t ? new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(t) : "";
 };
 
+function linkOf(v: string, ig = false) {
+  const u = v.trim();
+  if (/^https?:\/\//i.test(u)) return u;
+  if (ig && (u.startsWith("@") || (!u.includes(".") && !u.includes("/")))) return `https://instagram.com/${u.replace(/^@/, "")}`;
+  return `https://${u}`;
+}
+
 export function ReviewPage() {
   const { profile } = useAuth();
   const me = reviewerOf(profile);
@@ -33,6 +41,20 @@ export function ReviewPage() {
   const [why, setWhy] = useState("");
 
   const split = useMemo(() => splitAmong(sponsors), [sponsors]);
+
+  // companies each checker deleted: they still count as done on that checker's card
+  const [filtered, setFiltered] = useState<Record<string, number>>({});
+  const refreshFiltered = useCallback(() => {
+    mailApi<{ counts: Record<string, number> }>("/api/review/deleted?counts=1")
+      .then((r) => setFiltered(r.counts))
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!me) return;
+    refreshFiltered();
+    const t = setInterval(refreshFiltered, 60_000);
+    return () => clearInterval(t);
+  }, [me, refreshFiltered]);
   const groups = useMemo(() => {
     const g = Object.fromEntries(REVIEWERS.map((r) => [r.key, [] as Sponsor[]])) as Record<ReviewerKey, Sponsor[]>;
     for (const s of sponsors) g[split.get(s.id)!].push(s);
@@ -89,9 +111,10 @@ export function ReviewPage() {
 
       <section aria-label="Progress" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {REVIEWERS.map((r) => {
-          const all = groups[r.key];
-          const done = all.filter((s) => s.checkedBy).length;
-          const pct = all.length ? Math.round((100 * done) / all.length) : 0;
+          const gone = filtered[r.key] ?? 0;
+          const total = groups[r.key].length + gone;
+          const done = groups[r.key].filter((s) => s.checkedBy).length + gone;
+          const pct = total ? Math.round((100 * done) / total) : 0;
           const active = tab === r.key;
           return (
             <button
@@ -107,12 +130,17 @@ export function ReviewPage() {
               </span>
               <span className="mt-1 block font-display text-3xl font-bold tabular-nums">
                 {done}
-                <span className="text-lg text-muted">/{all.length}</span>
+                <span className="text-lg text-muted">/{total}</span>
               </span>
               <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-fg/10">
                 <span className="block h-full rounded-full bg-mint" style={{ width: `${pct}%` }} />
               </span>
-              <span className="mt-1.5 block text-xs text-muted">{all.length - done ? `${all.length - done} left` : all.length ? "All done" : "Nothing yet"}</span>
+              <span className="mt-1.5 block text-xs text-muted">{total - done ? `${total - done} left` : total ? "All done" : "Nothing yet"}</span>
+              {gone > 0 && (
+                <span className="mt-2 block rounded-md bg-coral/20 px-2 py-1 text-xs font-semibold text-coral">
+                  {gone} filtered out
+                </span>
+              )}
             </button>
           );
         })}
@@ -186,6 +214,31 @@ export function ReviewPage() {
                         <dd>{s.phone || "No phone"}</dd>
                       </div>
                     </dl>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 text-xs text-muted">
+                        <CalendarDays className="size-3.5" aria-label="Events" />
+                        {s.events?.length ? s.events.map((e) => EVENT_META[e]?.label ?? e).join(", ") : <span className="text-amber">No event picked</span>}
+                      </span>
+                      {[
+                        { v: s.facebook, Icon: Facebook, label: "Facebook" },
+                        { v: s.instagram, Icon: Instagram, label: "Instagram" },
+                        { v: s.linkedin, Icon: Linkedin, label: "LinkedIn" },
+                      ]
+                        .filter((x) => x.v?.trim())
+                        .map(({ v, Icon, label }) => (
+                          <a
+                            key={label}
+                            href={linkOf(v!, label === "Instagram")}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={v}
+                            aria-label={`Open ${label} for ${s.name}`}
+                            className="grid size-8 place-items-center rounded-full border border-line text-muted no-underline hover:bg-fg/10 hover:text-fg"
+                          >
+                            <Icon className="size-4" aria-hidden />
+                          </a>
+                        ))}
+                    </div>
                     <p className="mt-1 text-xs text-muted">
                       Logged by {s.ownerName}
                       {done && <span className="no-underline"> · checked by {s.checkedByName} {when(s.checkedAt)}</span>}
@@ -236,7 +289,10 @@ export function ReviewPage() {
                 disabled={busy === deleting.id}
                 onClick={async () => {
                   const s = deleting;
-                  if (await act(s, { action: "delete", why }, `Deleted ${s.name}. Points taken off ${s.ownerName}.`)) setDeleting(null);
+                  if (await act(s, { action: "delete", why }, `Deleted ${s.name}. Points taken off ${s.ownerName}.`)) {
+                    setDeleting(null);
+                    refreshFiltered();
+                  }
                 }}
                 className="h-11 rounded-xl bg-coral px-5 text-sm font-semibold text-[#071a33] disabled:opacity-40"
               >
