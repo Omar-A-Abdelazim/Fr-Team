@@ -108,7 +108,7 @@ export function ReviewPage() {
     return (
       <div className="mx-auto max-w-xl rounded-3xl border border-line bg-raised p-6 text-center">
         <h1 className="font-display text-2xl font-bold">Data check</h1>
-        <p className="mt-2 text-sm text-muted">This page is for Omar, Basmala, Shehab and Taher.</p>
+        <p className="mt-2 text-sm text-muted">This page is for Omar, Basmala, Shehab, Taher and Nada.</p>
       </div>
     );
   }
@@ -118,11 +118,11 @@ export function ReviewPage() {
       <header>
         <h1 className="font-display text-3xl font-bold">Data check</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted">
-          Every company is split between the four of you. Open each one, fix what&apos;s wrong, and tick it when it&apos;s right. Delete it if the whole entry is wrong: the points come off the person who logged it. When you finish yours, help someone else.
+          Every company is split between the five of you. Open each one, fix what&apos;s wrong, and tick it when it&apos;s right. Delete it if the whole entry is wrong: the points come off the person who logged it. When you finish yours, help someone else.
         </p>
       </header>
 
-      <section aria-label="Progress" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section aria-label="Progress" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {REVIEWERS.map((r) => {
           const gone = filtered[r.key] ?? 0;
           const total = groups[r.key].length + gone;

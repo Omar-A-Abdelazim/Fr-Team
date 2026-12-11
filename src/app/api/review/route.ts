@@ -24,8 +24,8 @@ export async function POST(req: Request) {
   const now = new Date();
 
   if (b.action === "assign") {
-    const list = (await all(token, "sponsors", ["createdAt", "reviewer", "creditOnly"])).filter((x) => x.creditOnly !== true);
-    const split = splitAmong(list.map((x) => ({ id: x.id, createdAt: typeof x.createdAt === "string" ? x.createdAt : "", reviewer: typeof x.reviewer === "string" ? x.reviewer : null })));
+    const list = (await all(token, "sponsors", ["createdAt", "reviewer", "creditOnly", "checkedBy"])).filter((x) => x.creditOnly !== true);
+    const split = splitAmong(list.map((x) => ({ id: x.id, createdAt: typeof x.createdAt === "string" ? x.createdAt : "", reviewer: typeof x.reviewer === "string" ? x.reviewer : null, checkedBy: typeof x.checkedBy === "string" ? x.checkedBy : null })));
     const todo = list.filter((x) => !x.reviewer);
     for (let i = 0; i < todo.length; i += 400) {
       const writes = todo.slice(i, i + 400).map((x) => ({

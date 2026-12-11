@@ -17,7 +17,7 @@ async function guard(req: Request) {
 
 export async function GET(req: Request) {
   await connection();
-  // ?counts=1: how many each checker filtered out. Open to all four; the full list is Omar's only.
+  // ?counts=1: how many each checker filtered out. Open to all five; the full list is Omar's only.
   if (new URL(req.url).searchParams.get("counts") === "1") {
     const a = await reviewCaller(req);
     if (a instanceof Response) return a;
