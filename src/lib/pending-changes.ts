@@ -3,6 +3,4 @@
 
 export type PendingChange = { title: string; detail?: string };
 
-export const PENDING: PendingChange[] = [
-  { title: "Updated website preview", detail: "This bar and the button on the live site, so new work can be checked before everyone sees it." },
-];
+export const PENDING: PendingChange[] = [];
