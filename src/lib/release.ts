@@ -4,7 +4,7 @@
 export const LIVE_HOST = "fr-team.vercel.app";
 export const LIVE_URL = `https://${LIVE_HOST}`;
 /** Stable address of the updated site (Vercel gives every branch its own). */
-export const STAGING_URL = process.env.NEXT_PUBLIC_STAGING_URL ?? "https://fr-team-git-staging.vercel.app";
+export const STAGING_URL = process.env.NEXT_PUBLIC_STAGING_URL ?? "https://fr-team-git-staging-ieee-games-projects.vercel.app";
 /** Only these accounts see the "Updated website" button on the live site. */
 export const RELEASE_OWNERS = ["omarahmedabdelazim2005@gmail.com"];
 
