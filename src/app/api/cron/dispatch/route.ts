@@ -4,8 +4,6 @@ import { fieldsOf, fromFs, serviceAccountReady, serviceToken, type FsValue } fro
 import { blobUrlOk, cairoDay, mailReady, sendFromTeamGmail } from "@/lib/server/mailer";
 import { analyzeCompany, briefFields } from "@/lib/server/analyze";
 import { saveHrStats } from "@/lib/server/hr-stats";
-import { inputFromFields, runDataCheck } from "@/lib/server/data-check";
-import { aiCheckKey } from "@/lib/ai-check";
 
 // Called every few minutes by an outside cron (cron-job.org) with ?key=CRON_SECRET.
 // Sends scheduled emails whose time has come, logs them like normal sends, and marks the sponsor contacted.
@@ -94,45 +92,6 @@ async function backfillBriefs(token: string, until: number) {
       body: JSON.stringify({ fields }),
     }).catch(() => undefined);
     done++;
-  }
-  return done;
-}
-
-/**
- * Gives older companies the AI's data check, a few per run, so the whole list gets done slowly
- * without using up the free AI quota that email research needs. Stops at the first failure
- * (usually the quota) and tries again on the next run.
- */
-const CHECKS_PER_RUN = 3;
-async function backfillDataChecks(token: string, until: number) {
-  const q = await fs(token, ":runQuery", {
-    method: "POST",
-    body: JSON.stringify({
-      structuredQuery: {
-        from: [{ collectionId: "sponsors" }],
-        select: {
-          fields: ["name", "partnerType", "events", "website", "email", "facebook", "instagram", "linkedin", "description", "aiCheckFor", "creditOnly", "penalty", "createdAt"].map(
-            (f) => ({ fieldPath: f }),
-          ),
-        },
-      },
-    }),
-  });
-  if (!q.ok) return 0;
-  const docs = ((await q.json()) as { document?: Doc }[]).map((r) => r.document).filter((d): d is Doc => !!d);
-  const todo = docs
-    // never looked at, or looked at with older instructions or older details
-    .filter((d) => fromFs(d.fields.creditOnly) !== true && fromFs(d.fields.penalty) !== true && fromFs(d.fields.aiCheckFor) !== aiCheckKey(inputFromFields(d.fields)))
-    // newest first: those are the ones the checkers are working on now
-    .sort((a, b) => String(fromFs(b.fields.createdAt) ?? "").localeCompare(String(fromFs(a.fields.createdAt) ?? "")));
-  let done = 0;
-  for (const d of todo.slice(0, CHECKS_PER_RUN)) {
-    if (Date.now() > until - 45_000) break;
-    const id = d.name.split("/").pop()!;
-    const r = await runDataCheck(id, Math.min(Date.now() + 40_000, until - 5_000), token);
-    if ("error" in r) break;
-    done++;
-    await new Promise((r) => setTimeout(r, 4000)); // a pause between calls, kind to the free quota
   }
   return done;
 }
@@ -247,8 +206,5 @@ export async function GET(req: Request) {
   // Use the rest of the run to prepare company research for future emails.
   const analyzed = await backfillBriefs(token, runStarted + 270_000).catch(() => 0);
 
-  // Then, with the time left, the AI data check for older companies.
-  const dataChecked = await backfillDataChecks(token, runStarted + 270_000).catch(() => 0);
-
-  return json({ checked: due.length, sent: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok), analyzed, dataChecked, hr });
+  return json({ checked: due.length, sent: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok), analyzed, hr });
 }

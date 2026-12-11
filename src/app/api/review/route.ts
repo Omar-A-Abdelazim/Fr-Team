@@ -4,7 +4,6 @@ import { fieldsOf, type FsValue } from "@/lib/server/gcp";
 import { all } from "@/lib/server/hr-stats";
 import { API, reviewCaller } from "@/lib/server/review-server";
 import { splitAmong } from "@/lib/review";
-import { runDataCheck } from "@/lib/server/data-check";
 import type { EventTag, PartnerType } from "@/types";
 
 // Data check actions on any company: mark checked or not, fix its details, or delete it.
@@ -12,8 +11,6 @@ import type { EventTag, PartnerType } from "@/types";
 
 const TYPES: PartnerType[] = ["Fund", "Catering", "Host", "Courses", "Technical", "Logistics"];
 const TEXT: Record<string, number> = { name: 120, contactName: 120, website: 500, email: 200, phone: 120, facebook: 500, instagram: 500, linkedin: 500, description: 3000 };
-
-export const maxDuration = 60;
 
 export async function POST(req: Request) {
   await connection();
@@ -49,13 +46,6 @@ export async function POST(req: Request) {
     if (!r.ok) return json({ error: `Couldn't save (${r.status}). Try again.` }, 502);
     return json({ ok: true });
   };
-
-  // Ask the AI for its opinion on one company now (for companies logged before the AI check existed).
-  if (b.action === "aicheck") {
-    const r = await runDataCheck(id, Date.now() + 50_000, token);
-    if ("error" in r) return json({ error: r.error, quota: r.status === 429 }, r.status === 429 ? 429 : r.status === 404 ? 404 : 502);
-    return json({ ok: true, check: r.check });
-  }
 
   if (b.action === "check") return patch({ checkedBy: me.uid, checkedByName: me.name, checkedAt: now.toISOString() });
   if (b.action === "uncheck") return patch({ checkedBy: null, checkedByName: null, checkedAt: null });
