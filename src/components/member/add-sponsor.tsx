@@ -6,7 +6,9 @@ import { useState } from "react";
 import { DuplicateCompareDialog, type CompareMatch } from "@/components/sponsors/duplicate-compare-dialog";
 import { EVENT_META, EVENT_TAGS, PAIN_PRESETS, REFUSAL_LABELS, STATUS_META, STATUSES, TYPE_COLOR } from "@/lib/constants";
 import { findDuplicates, formatMatchedFields } from "@/lib/duplicates";
-import { setPainPoint, type SponsorPatch } from "@/lib/firebase/data";
+import { logSharedFind, setPainPoint, type SponsorPatch } from "@/lib/firebase/data";
+import { SHARED_TEXT, sharedOutcome, sharedPoints } from "@/lib/shared-find";
+import { toast } from "sonner";
 import { GROUP_LABEL, GROUP_OF, PARTNER_GROUPS } from "@/lib/scoring";
 import type { DuplicateFlag, EventTag, PartnerType, RefusalCategory, Sponsor, SponsorStatus } from "@/types";
 import { cn } from "@/lib/utils";
@@ -14,7 +16,7 @@ import { useScrollLock } from "@/lib/use-scroll-lock";
 
 export type SponsorDraft = Pick<
   Sponsor,
-  "name" | "partnerType" | "website" | "email" | "phone" | "facebook" | "instagram" | "linkedin" | "description"
+  "name" | "partnerType" | "website" | "email" | "phone" | "facebook" | "instagram" | "linkedin" | "description" | "contactName"
 > & { painPoint?: string; events: EventTag[] };
 
 const EMPTY: SponsorDraft = {
@@ -24,6 +26,7 @@ const EMPTY: SponsorDraft = {
   website: "",
   email: "",
   phone: "",
+  contactName: "",
   facebook: "",
   instagram: "",
   linkedin: "",
@@ -156,12 +159,17 @@ export function AddSponsor({
   onSave,
   pool,
   ownerName = "Member",
+  ownerId,
+  onShared,
 }: {
   open: boolean;
   onClose: () => void;
   onSave: (d: SponsorDraft, flag?: DuplicateFlag | null) => Promise<boolean>;
   pool: Sponsor[];
   ownerName?: string;
+  ownerId?: string;
+  /** Called after a same-company find was saved, so the page can react. */
+  onShared?: (r: { outcome: "store" | "phone" | "credit"; points: number; name: string }) => void;
 }) {
   const [d, setD] = useState<SponsorDraft>(EMPTY);
   const [chips, setChips] = useState<string[]>([]);
@@ -295,6 +303,7 @@ export function AddSponsor({
                     )}
                     {step === 2 && (
                       <>
+                        <Input label="Contact person" value={d.contactName ?? ""} onChange={set("contactName")} hint="Who the email or phone belongs to. Emails greet them by name." />
                         <Input label="Email" type="email" value={d.email} onChange={set("email")} />
                         <Input label="Phone" type="tel" value={d.phone} onChange={set("phone")} />
                         <Input label="LinkedIn" value={d.linkedin} onChange={set("linkedin")} />
@@ -365,9 +374,30 @@ export function AddSponsor({
         matches={matches}
         busy={saving}
         onClose={() => setMatches([])}
-        onSameCompany={() => {
-          setMatches([]);
-          close();
+        sameCompanyInfo={(m) => {
+          if (!m.existing) return { label: "It's the same company", hint: "" };
+          if (ownerId && m.existing.ownerId === ownerId)
+            return { label: "I already logged it, don't save", hint: "You logged this company before. Logging it twice takes points off, so it won't be saved again." };
+          const o = sharedOutcome(d, m.existing);
+          return { label: `Same company, +${sharedPoints(m.existing.partnerType)} pts`, hint: `${SHARED_TEXT[o]} Admins check these finds and can remove them.` };
+        }}
+        onSameCompany={(m) => {
+          const ex = m.existing;
+          if (!ex?.id || (ownerId && ex.ownerId === ownerId)) {
+            setMatches([]);
+            close();
+            return;
+          }
+          setSaving(true);
+          logSharedFind(ex.id, { ...d, painPoint: joinPain(chips, details) })
+            .then((r) => {
+              setMatches([]);
+              toast.success(`${r.name}: +${r.points} points`, { description: SHARED_TEXT[r.outcome] });
+              onShared?.(r);
+              close();
+            })
+            .catch((e) => toast.error(e instanceof Error ? e.message : "Couldn't save. Try again."))
+            .finally(() => setSaving(false));
         }}
         onDifferentCompany={(m) => {
           const existing = m.existing;
@@ -407,6 +437,7 @@ export function EditSponsor({
   const [website, setWebsite] = useState(sponsor?.website ?? "");
   const [email, setEmail] = useState(sponsor?.email ?? "");
   const [phone, setPhone] = useState(sponsor?.phone ?? "");
+  const [contactName, setContactName] = useState(sponsor?.contactName ?? "");
   const [facebook, setFacebook] = useState(sponsor?.facebook ?? "");
   const [instagram, setInstagram] = useState(sponsor?.instagram ?? "");
   const [linkedin, setLinkedin] = useState(sponsor?.linkedin ?? "");
@@ -427,13 +458,14 @@ export function EditSponsor({
   async function submit() {
     if (!valid) return;
     setSaving(true);
-    const details: SponsorPatch = { name, partnerType, events, website, email, phone, facebook, instagram, linkedin, description };
+    const details: SponsorPatch = { name, partnerType, events, website, email, contactName, phone, facebook, instagram, linkedin, description };
     const ok = await onSave(memberMode ? details : {
       name,
       partnerType,
       events,
       website,
       email,
+      contactName,
       phone,
       facebook,
       instagram,
@@ -544,6 +576,7 @@ export function EditSponsor({
                 )}
                 {step === 1 && (
                   <>
+                    <Input label="Contact person" value={contactName} onChange={setContactName} hint="Who the email or phone belongs to" />
                     <Input label="Email" type="email" value={email} onChange={setEmail} />
                     <Input label="Phone" type="tel" value={phone} onChange={setPhone} />
                     <Input label="LinkedIn" value={linkedin} onChange={setLinkedin} />

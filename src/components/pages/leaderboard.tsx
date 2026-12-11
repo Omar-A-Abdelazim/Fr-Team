@@ -11,9 +11,9 @@ import { cn } from "@/lib/utils";
 
 export function Leaderboard() {
   const { profile } = useAuth();
-  const { sponsors, loading } = useSponsors();
+  const { scored, loading } = useSponsors();
   const members = useMembers();
-  const team = computeTeam(members, sponsors);
+  const team = computeTeam(members, scored);
 
   return (
     <div className="mx-auto max-w-4xl space-y-8">
@@ -25,7 +25,7 @@ export function Leaderboard() {
         <div className="grid gap-2 rounded-2xl border border-line bg-raised p-4 text-xs text-muted sm:grid-cols-3">
           <div>
             <p className="font-semibold text-fg">Logging new data</p>
-            <p className="mt-0.5">Fund 5 · Catering &amp; Materials 3 · Host 2 · Courses &amp; Technical 1</p>
+            <p className="mt-0.5">Fund 5 · Catering &amp; Materials 3 · Host 2 · Courses &amp; Technical 1. A company someone already logged: one point less (never below 1).</p>
           </div>
           <div>
             <p className="font-semibold text-mint">Closing a deal (extra)</p>

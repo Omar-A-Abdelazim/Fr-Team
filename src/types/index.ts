@@ -52,6 +52,14 @@ export type Sponsor = {
   linkedin: string;
   phone: string;
   email: string;
+  /** Data check: who confirmed this entry is correct, and when (ISO). Null when not checked. */
+  checkedBy?: string | null;
+  /** Data check: which of the four checks this company (omar, basmala, shehab, taher). */
+  reviewer?: string | null;
+  checkedByName?: string | null;
+  checkedAt?: string | null;
+  /** The person behind the email or phone. Emails greet them by name instead of the company. */
+  contactName?: string;
   website: string;
   description: string;
   /** What the company is struggling with or missing; the AI builds the email's hook from it. */
@@ -67,6 +75,14 @@ export type Sponsor = {
   reviewed?: boolean;
   /** Why this entry is waiting for an admin: the likely duplicate and the reason. */
   duplicateFlag?: DuplicateFlag | null;
+  /** Set when this is a second find of a company someone already logged: the first entry's id. Gives half the data points. */
+  sharedFrom?: string | null;
+  /** A half-point credit for finding a company that's already on the site with nothing new to save. Never shown in lists. */
+  creditOnly?: boolean;
+  /** A repeat an admin removed: a hidden entry worth REPEAT_PENALTY points. */
+  penalty?: boolean;
+  /** A manual points correction by an admin (positive or negative). Hidden, points only. */
+  adjustment?: number | null;
   statusHistory?: { status: SponsorStatus; by: string; at?: unknown }[];
   createdAt?: string;
   updatedAt: string;

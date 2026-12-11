@@ -59,7 +59,7 @@ export function Workspace() {
   const { profile } = useAuth();
   const me = profile!;
   const CURRENT_USER_ID = me.id;
-  const { sponsors, loading, error } = useSponsors();
+  const { sponsors, scored, loading, error } = useSponsors();
   const members = useMembers();
   const [scope, setScope] = useState<"mine" | "team">("mine");
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["key"]>("all");
@@ -96,7 +96,7 @@ export function Workspace() {
   return (
     <div className="mx-auto max-w-6xl space-y-8">
       <div className="space-y-4">
-        <Scoreboard me={me} members={members} sponsors={sponsors} />
+        <Scoreboard me={me} members={members} sponsors={scored} />
         <WinsTicker sponsors={sponsors} members={members} />
       </div>
 
@@ -313,6 +313,7 @@ export function Workspace() {
         onClose={() => setAdding(false)}
         pool={sponsors}
         ownerName={me.name}
+        ownerId={me.id}
         onSave={async (d, flag) => {
           try {
             await createSponsor(d, { id: me.id, name: me.name }, flag);

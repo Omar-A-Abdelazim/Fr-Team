@@ -26,7 +26,7 @@ export function resetEmail({ name, email, link, site }: { name: string; email: s
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;border-radius:22px;overflow:hidden;background:#ffffff;box-shadow:0 18px 40px -24px rgba(0,40,94,.45)">
    <tr><td style="background:#00285e;padding:26px 28px 22px">
     <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-     <td style="vertical-align:middle"><img src="${site}/email/fr-hub-mark.png" width="40" height="40" alt="" style="display:block;border:0"></td>
+     <td style="vertical-align:middle"><img src="${site}/email/fr-mark.png" width="40" height="40" alt="" style="display:block;border:0"></td>
      <td style="vertical-align:middle;padding-left:10px;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:20px;font-weight:800;color:#ffffff;letter-spacing:-.2px">FR Hub</td>
      <td style="vertical-align:middle;padding-left:10px"><span style="display:inline-block;border:1px solid rgba(255,255,255,.35);border-radius:99px;padding:2px 9px;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;color:#c9d7ea">IEEE MET</span></td>
     </tr></table>
