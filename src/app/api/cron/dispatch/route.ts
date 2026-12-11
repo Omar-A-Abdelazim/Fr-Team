@@ -4,7 +4,8 @@ import { fieldsOf, fromFs, serviceAccountReady, serviceToken, type FsValue } fro
 import { blobUrlOk, cairoDay, mailReady, sendFromTeamGmail } from "@/lib/server/mailer";
 import { analyzeCompany, briefFields } from "@/lib/server/analyze";
 import { saveHrStats } from "@/lib/server/hr-stats";
-import { runDataCheck } from "@/lib/server/data-check";
+import { inputFromFields, runDataCheck } from "@/lib/server/data-check";
+import { aiCheckKey } from "@/lib/ai-check";
 
 // Called every few minutes by an outside cron (cron-job.org) with ?key=CRON_SECRET.
 // Sends scheduled emails whose time has come, logs them like normal sends, and marks the sponsor contacted.
@@ -109,14 +110,19 @@ async function backfillDataChecks(token: string, until: number) {
     body: JSON.stringify({
       structuredQuery: {
         from: [{ collectionId: "sponsors" }],
-        select: { fields: ["aiCheckAt", "creditOnly", "penalty", "createdAt"].map((f) => ({ fieldPath: f })) },
+        select: {
+          fields: ["name", "partnerType", "events", "website", "email", "facebook", "instagram", "linkedin", "description", "aiCheckFor", "creditOnly", "penalty", "createdAt"].map(
+            (f) => ({ fieldPath: f }),
+          ),
+        },
       },
     }),
   });
   if (!q.ok) return 0;
   const docs = ((await q.json()) as { document?: Doc }[]).map((r) => r.document).filter((d): d is Doc => !!d);
   const todo = docs
-    .filter((d) => !fromFs(d.fields.aiCheckAt) && fromFs(d.fields.creditOnly) !== true && fromFs(d.fields.penalty) !== true)
+    // never looked at, or looked at with older instructions or older details
+    .filter((d) => fromFs(d.fields.creditOnly) !== true && fromFs(d.fields.penalty) !== true && fromFs(d.fields.aiCheckFor) !== aiCheckKey(inputFromFields(d.fields)))
     // newest first: those are the ones the checkers are working on now
     .sort((a, b) => String(fromFs(b.fields.createdAt) ?? "").localeCompare(String(fromFs(a.fields.createdAt) ?? "")));
   let done = 0;

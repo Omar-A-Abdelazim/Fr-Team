@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CalendarDays, Check, Loader2, Mail, Pencil, Phone, RotateCcw, Search, Sparkles, Trash2, User, X } from "lucide-react";
+import { AlertTriangle, CalendarDays, Check, Mail, Pencil, Phone, RotateCcw, Search, Sparkles, Trash2, User, X } from "lucide-react";
 import { Facebook, Instagram, Linkedin } from "@/components/all-sponsors/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -40,18 +40,6 @@ export function ReviewPage() {
   const [editing, setEditing] = useState<Sponsor | null>(null);
   const [deleting, setDeleting] = useState<Sponsor | null>(null);
   const [why, setWhy] = useState("");
-  const [asking, setAsking] = useState<string>("");
-
-  const askAi = useCallback(async (s: Sponsor) => {
-    setAsking(s.id);
-    try {
-      await mailApi("/api/review", { method: "POST", body: JSON.stringify({ id: s.id, action: "aicheck" }) });
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "The AI couldn't look at it right now. Try again in a minute.");
-    } finally {
-      setAsking("");
-    }
-  }, []);
 
   const split = useMemo(() => splitAmong(sponsors), [sponsors]);
 
@@ -88,6 +76,47 @@ export function ReviewPage() {
       .filter((s) => !t || [s.name, s.contactName, s.email, s.phone, s.ownerName].some((v) => (v ?? "").toLowerCase().includes(t)))
       .sort((a, b) => Number(!!a.checkedBy) - Number(!!b.checkedBy) || (a.createdAt ?? "").localeCompare(b.createdAt ?? ""));
   }, [tab, groups, sponsors, show, q]);
+
+  // The AI looks at every company without anyone pressing a button: your own list first, then the rest,
+  // one at a time with a pause, so the free AI quota lasts. The cron does the same on the live site.
+  const aiTodo = useMemo(() => {
+    if (!me) return [] as string[];
+    const missing = sponsors.filter((s) => !currentAiCheck(s));
+    const mine = missing.filter((s) => split.get(s.id) === me);
+    const rest = missing.filter((s) => split.get(s.id) !== me);
+    const byAge = (a: Sponsor, b: Sponsor) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "");
+    return [...mine.sort(byAge), ...rest.sort(byAge)].map((s) => s.id);
+  }, [me, sponsors, split]);
+  const aiQueue = useRef<string[]>([]);
+  useEffect(() => {
+    aiQueue.current = aiTodo;
+  }, [aiTodo]);
+  useEffect(() => {
+    if (!me || loading) return;
+    let stop = false;
+    const tried = new Set<string>();
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    void (async () => {
+      let fails = 0;
+      while (!stop && fails < 3) {
+        const id = aiQueue.current.find((x) => !tried.has(x));
+        if (!id) {
+          await wait(15_000); // new companies may come in
+          continue;
+        }
+        tried.add(id);
+        const ok = await mailApi("/api/review", { method: "POST", body: JSON.stringify({ id, action: "aicheck" }) })
+          .then(() => true)
+          .catch(() => false);
+        fails = ok ? 0 : fails + 1;
+        await wait(ok ? 5_000 : 60_000);
+      }
+    })();
+    return () => {
+      stop = true;
+    };
+  }, [me, loading]);
+  const aiDone = sponsors.length - aiTodo.length;
 
   // After a tick, move to the next company so the checker can keep going without hunting for it.
   const focusNext = useRef<string | null>(null);
@@ -133,6 +162,12 @@ export function ReviewPage() {
         <p className="mt-1 max-w-2xl text-sm text-muted">
           Every company is split between the four of you. Open each one, fix what&apos;s wrong, and tick it when it&apos;s right. Delete it if the whole entry is wrong: the points come off the person who logged it. When you finish yours, help someone else.
         </p>
+        {!loading && sponsors.length > 0 && (
+          <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-muted">
+            <Sparkles className="size-3.5 text-sky" aria-hidden />
+            {aiTodo.length ? `The AI has looked at ${aiDone} of ${sponsors.length} companies and keeps going while this page is open.` : "The AI has looked at every company."}
+          </p>
+        )}
       </header>
 
       <section aria-label="Progress" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -274,7 +309,7 @@ export function ReviewPage() {
                           </a>
                         ))}
                     </div>
-                    <DataHints s={s} done={done} asking={asking === s.id} onAsk={() => void askAi(s)} />
+                    <DataHints s={s} />
                     <p className="mt-1 text-xs text-muted">
                       Logged by {s.ownerName}
                       {done && <span className="no-underline"> · checked by {s.checkedByName} {when(s.checkedAt)}</span>}
@@ -351,7 +386,7 @@ export function ReviewPage() {
 }
 
 /** What looks off about a company: link rules right away, plus the AI's opinion once it has looked. Only hints. */
-function DataHints({ s, done, asking, onAsk }: { s: Sponsor; done: boolean; asking: boolean; onAsk: () => void }) {
+function DataHints({ s }: { s: Sponsor }) {
   const links = linkIssues(s);
   const ai = currentAiCheck(s);
   const notes = [...links.map((i) => i.note), ...(ai?.issues ?? []).map((i) => i.note)];
@@ -366,29 +401,15 @@ function DataHints({ s, done, asking, onAsk }: { s: Sponsor; done: boolean; aski
               <li key={n}>{n}</li>
             ))}
           </ul>
-          {!ai && !done && (
-            <button type="button" onClick={onAsk} disabled={asking} className="mt-1.5 inline-flex min-h-8 pointer-coarse:min-h-11 items-center gap-1 font-semibold text-sky hover:underline disabled:opacity-60">
-              {asking ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Sparkles className="size-3.5" aria-hidden />}
-              {asking ? "The AI is looking…" : "Ask the AI too"}
-            </button>
-          )}
         </div>
       </div>
     );
   }
-  if (ai) {
-    return (
-      <p className="mt-1.5 inline-flex items-center gap-1 text-xs text-mint">
-        <Sparkles className="size-3.5" aria-hidden /> The AI found nothing off
-      </p>
-    );
-  }
-  if (done) return null;
+  if (!ai) return null;
   return (
-    <button type="button" onClick={onAsk} disabled={asking} className="mt-1.5 inline-flex min-h-8 pointer-coarse:min-h-11 items-center gap-1 text-xs font-semibold text-sky hover:underline disabled:opacity-60">
-      {asking ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Sparkles className="size-3.5" aria-hidden />}
-      {asking ? "The AI is looking…" : "Ask the AI to look at it"}
-    </button>
+    <p className="mt-1.5 inline-flex items-center gap-1 text-xs text-mint">
+      <Sparkles className="size-3.5" aria-hidden /> Looks fine
+    </p>
   );
 }
 

@@ -13,6 +13,7 @@ export type CheckInput = {
   website: string;
   email: string;
   contactName: string;
+  phone: string;
   facebook: string;
   instagram: string;
   linkedin: string;
@@ -36,15 +37,15 @@ const EVENT_MEANING: Record<string, string> = {
 export async function checkCompanyData(c: CheckInput, deadline: number): Promise<AiCheck | null> {
   const siteText = c.website ? await readWebsite(c.website, 3000) : "";
   const prompt = [
-    "You help a university student team (IEEE MET student branch, Egypt) clean the list of companies they plan to ask for sponsorship.",
-    "A team member just logged this company. Point out anything that looks wrong so a checker can fix it. Be brief and practical.",
+    "You help a university student team (IEEE MET student branch, Egypt) filter the companies they plan to ask for sponsorship.",
+    "A team member logged this company. Decide two things only: is the data usable, and does the company fit us. Flag a problem only if a checker would have to fix or delete the entry.",
     `Logged details: ${JSON.stringify({
       name: c.name,
       partnerType: `${c.partnerType} (this partner ${TYPE_MEANING[c.partnerType] ?? "type is unknown"})`,
       events: c.events.map((e) => EVENT_MEANING[e] ?? e),
       website: c.website,
       email: c.email,
-      contactName: c.contactName,
+      phone: c.phone ? "given" : "",
       facebook: c.facebook,
       instagram: c.instagram,
       linkedin: c.linkedin,
@@ -52,15 +53,22 @@ export async function checkCompanyData(c: CheckInput, deadline: number): Promise
     })}`,
     siteText ? `Text from their website:\n${siteText}` : "",
     [
-      "Team rules to check:",
-      "1. Social links must be the company's own official page. A group, a person's own profile, a post or a share link is not allowed.",
-      "2. The company must fit the partner type it was logged as (for example a programming academy logged as Catering doesn't fit).",
-      "3. The company must fit the event it was logged for. For the kids event, the offer has to suit children: adult-only courses, adult products or anything unsuitable for kids don't fit.",
-      "4. The website and email should belong to this company (a personal Gmail is fine for a small business, but say so if it looks like it belongs to someone else).",
-      "5. The name should be a real company or organisation, not junk or a person's name only.",
+      "Flag ONLY these:",
+      "A. A social link that is not the company's own page or account: a group, one person's personal profile, a single post or video.",
+      "B. A website or email that clearly belongs to a different company, or no way at all to reach them (no email, phone or social link).",
+      "C. A name that is not a real company or organisation.",
+      "D. The company doesn't offer what its partner type means (for example a software academy logged as Catering).",
+      "E. The company doesn't suit the event it was logged for. For the kids event the offer must suit children (adult programming courses, nightlife, adult products don't).",
     ].join("\n"),
-    "Only report real problems you can see in the details. If something is fine or you can't tell, don't mention it. Don't invent facts.",
-    'Return ONLY JSON: {"issues": [{"field": "name"|"partnerType"|"events"|"website"|"email"|"facebook"|"instagram"|"linkedin"|"other", "note": string}]}. Each note is one short English sentence a checker can act on. Use an empty list when everything looks right.',
+    [
+      "NEVER flag these (they don't matter to us):",
+      "- the contact name, or a contact name that equals the company name",
+      "- tracking or extra parameters in a link that works (?igsh=, ?utm_, ?fbclid=), short links, http/https, www, trailing slashes",
+      "- spelling, capital letters, formatting, a personal Gmail for a small business, missing notes",
+      "- anything you're not sure about. When in doubt, don't flag it.",
+    ].join("\n"),
+    'Return ONLY JSON: {"issues": [{"field": "name"|"partnerType"|"events"|"website"|"email"|"facebook"|"instagram"|"linkedin"|"other", "note": string}]}.',
+    'Each note is one plain English sentence of at most 15 words that says what is wrong, e.g. "The Facebook link is a group, not the company page." or "Adult coding bootcamp, doesn\'t suit the kids event." At most 3 issues. Use an empty list when nothing on the list above is wrong. An empty list is the usual answer.',
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -84,6 +92,7 @@ export function inputFromFields(f: Record<string, FsValue | undefined>): CheckIn
     website: g("website"),
     email: g("email"),
     contactName: g("contactName"),
+    phone: g("phone"),
     facebook: g("facebook"),
     instagram: g("instagram"),
     linkedin: g("linkedin"),
@@ -102,8 +111,15 @@ export async function runDataCheck(id: string, deadline: number, token?: string)
     const H = { Authorization: `Bearer ${t}`, "Content-Type": "application/json" };
     const res = await fetch(`${API}/sponsors/${encodeURIComponent(id)}`, { headers: H });
     if (!res.ok) return null;
-    const input = inputFromFields(((await res.json()) as { fields?: Record<string, FsValue> }).fields ?? {});
+    const cur = (await res.json()) as { fields?: Record<string, FsValue> };
+    const input = inputFromFields(cur.fields ?? {});
     if (!input.name) return null;
+    // someone else (another checker's page or the cron) may have just done it
+    const f0 = cur.fields ?? {};
+    if (fromFs(f0.aiCheckFor) === aiCheckKey(input)) {
+      const have = parseAiCheck(fromFs(f0.aiCheck));
+      if (have) return have;
+    }
     const ai = await checkCompanyData(input, deadline);
     if (!ai) return null;
     // the link rules show on the page anyway, so keep only what the AI adds

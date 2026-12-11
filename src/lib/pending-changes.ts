@@ -18,6 +18,6 @@ export const PENDING: PendingChange[] = [
   },
   {
     title: "AI opinion in Data check",
-    detail: "Every new company now gets a quick AI look as soon as it's logged. In Data check a yellow \"Worth a second look\" box lists what seems off: Facebook groups, personal LinkedIn profiles or post links instead of the company page, a company that doesn't fit its type or event (like adult courses for the kids event), and so on. Link problems show right away without the AI. Older companies have an \"Ask the AI to look at it\" button, and once this is on the live site the AI also goes through them on its own, 3 at a time with pauses, so it doesn't use up the quota for email research. It's only advice: it never deletes or changes points, and if the AI is busy nothing shows.",
+    detail: "The AI looks at every company on its own, no button: new ones as soon as they're logged, and older ones one by one while Data check is open (and from the hourly job once this is live). It only flags what matters for filtering: a link that's a group, a person's profile or a post instead of the company page, a website or email of another company, no way to reach them, or a company that doesn't fit its type or event (like adult courses for the kids event). Small stuff like the contact name or extra bits in a working link is ignored. When nothing is wrong it says \"Looks fine\". It's only advice: it never deletes or changes points.",
   },
 ];

@@ -17,9 +17,20 @@ type Checked = {
   description?: string;
 };
 
+/** Bump when the AI's instructions change, so older opinions are redone. */
+export const AI_CHECK_VERSION = 2;
+
+/** Notes about looks, not about whether the data is right or the company fits. Never shown. */
+const COSMETIC =
+  /tracking|utm|igsh|fbclid|query (string|param)|parameter|contact( person)?('s)? name|capitali[sz]|upper ?case|lower ?case|formatting|typo|spell|punctuat|trailing slash|www\.|https?:\/\/ (prefix|missing)|shortened|clean(ed)? up|should be cleaned|personal (gmail|email)|gmail address/i;
+
+export function isCosmetic(note: string) {
+  return COSMETIC.test(note);
+}
+
 /** A short fingerprint of the details the AI reads, so an old opinion hides once someone edits them. */
 export function aiCheckKey(s: Checked) {
-  const raw = [s.name, s.partnerType, (s.events ?? []).join(","), s.website, s.email, s.facebook, s.instagram, s.linkedin, s.description]
+  const raw = [String(AI_CHECK_VERSION), s.name, s.partnerType, (s.events ?? []).join(","), s.website, s.email, s.facebook, s.instagram, s.linkedin, s.description]
     .map((v) => (v ?? "").trim())
     .join("|");
   let h = 5381;
@@ -34,8 +45,9 @@ export function parseAiCheck(raw: unknown): AiCheck | null {
     const issues = Array.isArray(v.issues)
       ? v.issues
           .filter((i): i is AiIssue => !!i && typeof i.note === "string" && i.note.trim().length > 0)
-          .map((i) => ({ field: String(i.field ?? ""), note: i.note.trim().slice(0, 300) }))
-          .slice(0, 6)
+          .map((i) => ({ field: String(i.field ?? ""), note: i.note.trim().slice(0, 200) }))
+          .filter((i) => !isCosmetic(i.note))
+          .slice(0, 3)
       : [];
     return { verdict: issues.length ? "check" : "ok", issues };
   } catch {
