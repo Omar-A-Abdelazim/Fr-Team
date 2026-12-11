@@ -87,6 +87,22 @@ export function ReviewPage() {
     const byAge = (a: Sponsor, b: Sponsor) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "");
     return [...mine.sort(byAge), ...rest.sort(byAge)].map((s) => s.id);
   }, [me, sponsors, split]);
+  // what the AI is doing per company right now, so a row with no opinion never looks like a pass
+  const [aiState, setAiState] = useState<Record<string, "checking" | "failed">>({});
+  const [aiPaused, setAiPaused] = useState(false);
+  const runAiCheck = useCallback(async (id: string) => {
+    setAiState((m) => ({ ...m, [id]: "checking" }));
+    const ok = await mailApi("/api/review", { method: "POST", body: JSON.stringify({ id, action: "aicheck" }) })
+      .then(() => true)
+      .catch(() => false);
+    setAiState((m) => {
+      const next = { ...m };
+      if (ok) delete next[id];
+      else next[id] = "failed";
+      return next;
+    });
+    return ok;
+  }, []);
   const aiQueue = useRef<string[]>([]);
   useEffect(() => {
     aiQueue.current = aiTodo;
@@ -105,17 +121,17 @@ export function ReviewPage() {
           continue;
         }
         tried.add(id);
-        const ok = await mailApi("/api/review", { method: "POST", body: JSON.stringify({ id, action: "aicheck" }) })
-          .then(() => true)
-          .catch(() => false);
+        const ok = await runAiCheck(id);
         fails = ok ? 0 : fails + 1;
         await wait(ok ? 5_000 : 60_000);
       }
+      // three misses in a row: usually the free AI quota for now
+      if (!stop) setAiPaused(true);
     })();
     return () => {
       stop = true;
     };
-  }, [me, loading]);
+  }, [me, loading, runAiCheck]);
   const aiDone = sponsors.length - aiTodo.length;
 
   // After a tick, move to the next company so the checker can keep going without hunting for it.
@@ -165,7 +181,11 @@ export function ReviewPage() {
         {!loading && sponsors.length > 0 && (
           <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-muted">
             <Sparkles className="size-3.5 text-sky" aria-hidden />
-            {aiTodo.length ? `The AI has looked at ${aiDone} of ${sponsors.length} companies and keeps going while this page is open.` : "The AI has looked at every company."}
+            {!aiTodo.length
+              ? "The AI has looked at every company."
+              : aiPaused
+                ? `The AI has looked at ${aiDone} of ${sponsors.length} companies. It stopped for now, likely out of its free daily quota. Reload the page later to carry on.`
+                : `The AI has looked at ${aiDone} of ${sponsors.length} companies and keeps going while this page is open.`}
           </p>
         )}
       </header>
@@ -309,7 +329,7 @@ export function ReviewPage() {
                           </a>
                         ))}
                     </div>
-                    <DataHints s={s} />
+                    <DataHints s={s} state={aiState[s.id]} paused={aiPaused} onRetry={() => void runAiCheck(s.id)} />
                     <p className="mt-1 text-xs text-muted">
                       Logged by {s.ownerName}
                       {done && <span className="no-underline"> · checked by {s.checkedByName} {when(s.checkedAt)}</span>}
@@ -386,12 +406,32 @@ export function ReviewPage() {
 }
 
 /** What looks off about a company: link rules right away, plus the AI's opinion once it has looked. Only hints. */
-function DataHints({ s }: { s: Sponsor }) {
+/** Every row says where the AI stands: issues, looks fine, checking, waiting, or couldn't check. */
+function DataHints({ s, state, paused, onRetry }: { s: Sponsor; state?: "checking" | "failed"; paused: boolean; onRetry: () => void }) {
   const links = linkIssues(s);
   const ai = currentAiCheck(s);
   const notes = [...links.map((i) => i.note), ...(ai?.issues ?? []).map((i) => i.note)];
+  const status = ai ? null : state === "checking" ? (
+    <p className="mt-1.5 inline-flex items-center gap-1 text-xs text-sky">
+      <Sparkles className="size-3.5 animate-pulse motion-reduce:animate-none" aria-hidden /> AI is checking this one…
+    </p>
+  ) : state === "failed" ? (
+    <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+      <span className="inline-flex items-center gap-1">
+        <Sparkles className="size-3.5" aria-hidden /> The AI couldn&apos;t check this one yet.
+      </span>
+      <button type="button" onClick={onRetry} className="rounded-full border border-line px-2.5 py-1 pointer-coarse:py-3 font-semibold text-fg hover:bg-fg/5">
+        Try again
+      </button>
+    </p>
+  ) : (
+    <p className="mt-1.5 inline-flex items-center gap-1 text-xs text-muted">
+      <Sparkles className="size-3.5" aria-hidden /> {paused ? "Not checked by the AI yet. It carries on when you reload later." : "Not checked by the AI yet. It's in the queue."}
+    </p>
+  );
   if (notes.length) {
     return (
+      <>
       <div className="mt-2 flex items-start gap-2 rounded-xl border border-amber/40 bg-amber/10 px-3 py-2 text-xs no-underline">
         <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber" aria-hidden />
         <div className="min-w-0">
@@ -403,9 +443,11 @@ function DataHints({ s }: { s: Sponsor }) {
           </ul>
         </div>
       </div>
+      {status && <div>{status}</div>}
+      </>
     );
   }
-  if (!ai) return null;
+  if (!ai) return status;
   return (
     <p className="mt-1.5 inline-flex items-center gap-1 text-xs text-mint">
       <Sparkles className="size-3.5" aria-hidden /> Looks fine

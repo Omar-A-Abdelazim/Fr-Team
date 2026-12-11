@@ -20,4 +20,8 @@ export const PENDING: PendingChange[] = [
     title: "AI opinion in Data check",
     detail: "The AI looks at every company on its own, no button: new ones as soon as they're logged, and older ones one by one while Data check is open (and from the scheduled job on the live site after you approve). It only flags what matters for filtering: a link that's a group, a person's profile or a post instead of the company page, a website or email of another company, no way to reach them, or a company that doesn't fit its type or event (like adult courses for the kids event). Small stuff like the contact name or extra bits in a working link is ignored. When nothing is wrong it says \"Looks fine\". It's only advice: it never deletes or changes points.",
   },
+  {
+    title: "Every company shows where the AI stands",
+    detail: "No company is left blank anymore. Each one says \"Looks fine\", shows the yellow box, says the AI is checking it now, says it's still in the queue, or says the AI couldn't check it yet with a Try again button. The top line also says when the AI has stopped for the day because its free quota ran out.",
+  },
 ];
