@@ -81,7 +81,7 @@ export function TeamMailPage() {
             Ready-made emails for the team. Each one has fixed wording you can edit, and you fill in only what changes (deadline, time) when you send. They look right on light and dark phones.
           </p>
         </div>
-        <button type="button" disabled={!data} onClick={() => setAdding(true)} className="inline-flex h-10 items-center gap-2 self-start rounded-full bg-sky px-4 text-sm font-semibold text-[#071a33] disabled:opacity-40 sm:self-auto">
+        <button type="button" disabled={!data} onClick={() => setAdding(true)} className="inline-flex h-10 pointer-coarse:h-11 items-center gap-2 self-start rounded-full bg-sky px-4 text-sm font-semibold text-[#071a33] disabled:opacity-40 sm:self-auto">
           <Plus className="size-4" aria-hidden />
           Add new mail
         </button>
@@ -119,25 +119,25 @@ export function TeamMailPage() {
                   type="button"
                   disabled={!data || !!opening}
                   onClick={() => void openSend(d)}
-                  className="inline-flex h-10 items-center gap-2 rounded-full bg-sky px-4 text-sm font-semibold text-[#071a33] disabled:opacity-40"
+                  className="inline-flex h-10 pointer-coarse:h-11 items-center gap-2 rounded-full bg-sky px-4 text-sm font-semibold text-[#071a33] disabled:opacity-40"
                 >
                   <Send className="size-4" aria-hidden />
                   {opening === d.id ? "Getting the team…" : "Send"}
                 </button>
-                <button type="button" disabled={!data} onClick={() => setOpen({ def: d, mode: "edit" })} aria-label={`Edit ${d.title}`} title="Edit the wording" className="grid size-10 place-items-center rounded-full border border-line hover:bg-fg/5 disabled:opacity-40">
+                <button type="button" disabled={!data} onClick={() => setOpen({ def: d, mode: "edit" })} aria-label={`Edit ${d.title}`} title="Edit the wording" className="grid size-10 pointer-coarse:size-11 place-items-center rounded-full border border-line hover:bg-fg/5 disabled:opacity-40">
                   <Pencil className="size-4" aria-hidden />
                 </button>
-                <button type="button" disabled={!data} onClick={() => setOpen({ def: d, mode: "preview" })} aria-label={`Preview ${d.title}`} title="Preview" className="grid size-10 place-items-center rounded-full border border-line hover:bg-fg/5 disabled:opacity-40">
+                <button type="button" disabled={!data} onClick={() => setOpen({ def: d, mode: "preview" })} aria-label={`Preview ${d.title}`} title="Preview" className="grid size-10 pointer-coarse:size-11 place-items-center rounded-full border border-line hover:bg-fg/5 disabled:opacity-40">
                   <Eye className="size-4" aria-hidden />
                 </button>
                 {d.custom &&
                   (askDelete === d.id ? (
                     <span className="inline-flex items-center gap-1.5">
-                      <button type="button" onClick={() => void remove(d)} className="h-10 rounded-full bg-coral px-4 text-sm font-semibold text-[#071a33]">Yes, delete</button>
-                      <button type="button" onClick={() => setAskDelete("")} className="h-10 rounded-full border border-line px-3 text-sm font-semibold hover:bg-fg/5">Keep</button>
+                      <button type="button" onClick={() => void remove(d)} className="h-10 pointer-coarse:h-11 rounded-full bg-coral px-4 text-sm font-semibold text-[#071a33]">Yes, delete</button>
+                      <button type="button" onClick={() => setAskDelete("")} className="h-10 pointer-coarse:h-11 rounded-full border border-line px-3 text-sm font-semibold hover:bg-fg/5">Keep</button>
                     </span>
                   ) : (
-                    <button type="button" onClick={() => setAskDelete(d.id)} aria-label={`Delete ${d.title}`} className="grid size-10 place-items-center rounded-full border border-line text-muted hover:bg-fg/5 hover:text-coral">
+                    <button type="button" onClick={() => setAskDelete(d.id)} aria-label={`Delete ${d.title}`} className="grid size-10 pointer-coarse:size-11 place-items-center rounded-full border border-line text-muted hover:bg-fg/5 hover:text-coral">
                       <Trash2 className="size-4" aria-hidden />
                     </button>
                   ))}

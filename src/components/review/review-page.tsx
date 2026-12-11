@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Check, Mail, Pencil, Phone, RotateCcw, Search, Trash2, User, X } from "lucide-react";
+import { AlertTriangle, CalendarDays, Check, Loader2, Mail, Pencil, Phone, RotateCcw, Search, Sparkles, Trash2, User, X } from "lucide-react";
 import { Facebook, Instagram, Linkedin } from "@/components/all-sponsors/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/firebase/auth-context";
 import { useSponsors, type SponsorPatch } from "@/lib/firebase/data";
 import { DELETION_REVIEWER, REVIEWERS, reviewerName, reviewerOf, splitAmong, type ReviewerKey } from "@/lib/review";
 import { GROUP_LABEL, GROUP_OF, collectPointsFor } from "@/lib/scoring";
+import { currentAiCheck, linkIssues } from "@/lib/ai-check";
 import type { Sponsor } from "@/types";
 
 type Show = "todo" | "done" | "all";
@@ -39,6 +40,18 @@ export function ReviewPage() {
   const [editing, setEditing] = useState<Sponsor | null>(null);
   const [deleting, setDeleting] = useState<Sponsor | null>(null);
   const [why, setWhy] = useState("");
+  const [asking, setAsking] = useState<string>("");
+
+  const askAi = useCallback(async (s: Sponsor) => {
+    setAsking(s.id);
+    try {
+      await mailApi("/api/review", { method: "POST", body: JSON.stringify({ id: s.id, action: "aicheck" }) });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "The AI couldn't look at it right now. Try again in a minute.");
+    } finally {
+      setAsking("");
+    }
+  }, []);
 
   const split = useMemo(() => splitAmong(sponsors), [sponsors]);
 
@@ -171,12 +184,12 @@ export function ReviewPage() {
           </label>
           <div role="group" aria-label="Show" className="inline-flex rounded-full border border-line p-0.5 text-sm font-semibold">
             {([["todo", "To check"], ["done", "Checked"], ["all", "All"]] as const).map(([k, l]) => (
-              <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)} className={`h-8 rounded-full px-3 ${show === k ? "bg-sky text-[#071a33]" : "text-muted hover:text-fg"}`}>
+              <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)} className={`h-8 pointer-coarse:h-11 rounded-full px-3 ${show === k ? "bg-sky text-[#071a33]" : "text-muted hover:text-fg"}`}>
                 {l}
               </button>
             ))}
           </div>
-          <button type="button" onClick={() => setTab("all")} aria-pressed={tab === "all"} className={`h-9 rounded-full border px-3 text-sm font-semibold ${tab === "all" ? "border-sky text-sky" : "border-line text-muted hover:text-fg"}`}>
+          <button type="button" onClick={() => setTab("all")} aria-pressed={tab === "all"} className={`h-9 pointer-coarse:h-11 rounded-full border px-3 text-sm font-semibold ${tab === "all" ? "border-sky text-sky" : "border-line text-muted hover:text-fg"}`}>
             Everyone
           </button>
         </div>
@@ -209,7 +222,7 @@ export function ReviewPage() {
                     }}
                     aria-label={done ? `Mark ${s.name} as not checked` : `Mark ${s.name} as checked`}
                     aria-pressed={done}
-                    className={`mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg border-2 transition-colors disabled:opacity-50 ${done ? "border-mint bg-mint text-[#071a33]" : "border-line hover:border-sky"}`}
+                    className={`mt-0.5 grid size-7 pointer-coarse:size-11 shrink-0 place-items-center rounded-lg border-2 transition-colors disabled:opacity-50 ${done ? "border-mint bg-mint text-[#071a33]" : "border-line hover:border-sky"}`}
                   >
                     {done && <Check className="size-4" strokeWidth={3} aria-hidden />}
                   </button>
@@ -255,12 +268,13 @@ export function ReviewPage() {
                             rel="noopener noreferrer"
                             title={v}
                             aria-label={`Open ${label} for ${s.name}`}
-                            className="grid size-8 place-items-center rounded-full border border-line text-muted no-underline hover:bg-fg/10 hover:text-fg"
+                            className="grid size-8 pointer-coarse:size-11 place-items-center rounded-full border border-line text-muted no-underline hover:bg-fg/10 hover:text-fg"
                           >
                             <Icon className="size-4" aria-hidden />
                           </a>
                         ))}
                     </div>
+                    <DataHints s={s} done={done} asking={asking === s.id} onAsk={() => void askAi(s)} />
                     <p className="mt-1 text-xs text-muted">
                       Logged by {s.ownerName}
                       {done && <span className="no-underline"> · checked by {s.checkedByName} {when(s.checkedAt)}</span>}
@@ -268,10 +282,10 @@ export function ReviewPage() {
                   </div>
 
                   <div className="flex shrink-0 gap-1.5">
-                    <button type="button" onClick={() => setEditing(s)} aria-label={`Edit ${s.name}`} title="Fix details" className="grid size-10 place-items-center rounded-full border border-line hover:bg-fg/5">
+                    <button type="button" onClick={() => setEditing(s)} aria-label={`Edit ${s.name}`} title="Fix details" className="grid size-10 pointer-coarse:size-11 place-items-center rounded-full border border-line hover:bg-fg/5">
                       <Pencil className="size-4" aria-hidden />
                     </button>
-                    <button type="button" onClick={() => { setWhy(""); setDeleting(s); }} aria-label={`Delete ${s.name}`} title="Delete" className="grid size-10 place-items-center rounded-full border border-line text-muted hover:bg-coral/10 hover:text-coral">
+                    <button type="button" onClick={() => { setWhy(""); setDeleting(s); }} aria-label={`Delete ${s.name}`} title="Delete" className="grid size-10 pointer-coarse:size-11 place-items-center rounded-full border border-line text-muted hover:bg-coral/10 hover:text-coral">
                       <Trash2 className="size-4" aria-hidden />
                     </button>
                   </div>
@@ -336,6 +350,48 @@ export function ReviewPage() {
   );
 }
 
+/** What looks off about a company: link rules right away, plus the AI's opinion once it has looked. Only hints. */
+function DataHints({ s, done, asking, onAsk }: { s: Sponsor; done: boolean; asking: boolean; onAsk: () => void }) {
+  const links = linkIssues(s);
+  const ai = currentAiCheck(s);
+  const notes = [...links.map((i) => i.note), ...(ai?.issues ?? []).map((i) => i.note)];
+  if (notes.length) {
+    return (
+      <div className="mt-2 flex items-start gap-2 rounded-xl border border-amber/40 bg-amber/10 px-3 py-2 text-xs no-underline">
+        <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber" aria-hidden />
+        <div className="min-w-0">
+          <p className="font-semibold text-fg">Worth a second look</p>
+          <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-muted">
+            {notes.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+          {!ai && !done && (
+            <button type="button" onClick={onAsk} disabled={asking} className="mt-1.5 inline-flex min-h-8 pointer-coarse:min-h-11 items-center gap-1 font-semibold text-sky hover:underline disabled:opacity-60">
+              {asking ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Sparkles className="size-3.5" aria-hidden />}
+              {asking ? "The AI is looking…" : "Ask the AI too"}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+  if (ai) {
+    return (
+      <p className="mt-1.5 inline-flex items-center gap-1 text-xs text-mint">
+        <Sparkles className="size-3.5" aria-hidden /> The AI found nothing off
+      </p>
+    );
+  }
+  if (done) return null;
+  return (
+    <button type="button" onClick={onAsk} disabled={asking} className="mt-1.5 inline-flex min-h-8 pointer-coarse:min-h-11 items-center gap-1 text-xs font-semibold text-sky hover:underline disabled:opacity-60">
+      {asking ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Sparkles className="size-3.5" aria-hidden />}
+      {asking ? "The AI is looking…" : "Ask the AI to look at it"}
+    </button>
+  );
+}
+
 /** Omar only: what the others deleted, with undo. */
 function DeletedList() {
   const [items, setItems] = useState<Deleted[] | null>(null);
@@ -391,10 +447,10 @@ function DeletedList() {
                 </p>
               </div>
               <div className="flex gap-1.5">
-                <button type="button" disabled={busy === d.id} onClick={() => void act(d, "restore")} className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line px-3 text-sm font-semibold hover:bg-fg/5 disabled:opacity-40">
+                <button type="button" disabled={busy === d.id} onClick={() => void act(d, "restore")} className="inline-flex h-10 pointer-coarse:h-11 items-center gap-1.5 rounded-full border border-line px-3 text-sm font-semibold hover:bg-fg/5 disabled:opacity-40">
                   <RotateCcw className="size-4" aria-hidden /> Undo
                 </button>
-                <button type="button" disabled={busy === d.id} onClick={() => void act(d, "dismiss")} aria-label={`Agree and remove ${d.name} from this list`} title="Agree, remove from list" className="grid size-10 place-items-center rounded-full border border-line text-muted hover:bg-fg/5 disabled:opacity-40">
+                <button type="button" disabled={busy === d.id} onClick={() => void act(d, "dismiss")} aria-label={`Agree and remove ${d.name} from this list`} title="Agree, remove from list" className="grid size-10 pointer-coarse:size-11 place-items-center rounded-full border border-line text-muted hover:bg-fg/5 disabled:opacity-40">
                   <X className="size-4" aria-hidden />
                 </button>
               </div>

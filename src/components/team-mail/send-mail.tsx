@@ -36,7 +36,8 @@ export function SendMail({ def, content, me, all, onClose, onSent }: { def: Mail
   const [note, setNote] = useState("");
   const [picked, setPicked] = useState<Set<string>>(() => preselect(def, people, "collect"));
   const [q, setQ] = useState("");
-  const [onlyBehind, setOnlyBehind] = useState(false);
+  // Deadline mails open on the people who are behind; untick to see everyone.
+  const [onlyBehind, setOnlyBehind] = useState(def.audience === "progress" && !!def.rule);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
@@ -188,7 +189,7 @@ export function SendMail({ def, content, me, all, onClose, onSent }: { def: Mail
               <legend className="mb-1.5 text-sm font-medium">Which task?</legend>
               <div className="inline-flex rounded-full border border-line p-0.5">
                 {(["collect", "emails"] as const).map((f) => (
-                  <button key={f} type="button" aria-pressed={focus === f} onClick={() => changeFocus(f)} className={`h-9 rounded-full px-4 text-sm font-semibold ${focus === f ? "bg-sky text-[#071a33]" : "text-muted hover:text-fg"}`}>
+                  <button key={f} type="button" aria-pressed={focus === f} onClick={() => changeFocus(f)} className={`h-9 pointer-coarse:h-11 rounded-full px-4 text-sm font-semibold ${focus === f ? "bg-sky text-[#071a33]" : "text-muted hover:text-fg"}`}>
                     {FOCUS_OPTION[f]}
                   </button>
                 ))}
@@ -235,14 +236,14 @@ export function SendMail({ def, content, me, all, onClose, onSent }: { def: Mail
                 <h3 id="who-h" className="text-sm font-medium">Who gets it</h3>
                 <p className="truncate text-sm text-muted">{summary}</p>
               </div>
-              <button type="button" onClick={() => setShowWho((v) => !v)} aria-expanded={showWho} className="h-9 rounded-full border border-line px-3 text-sm font-semibold hover:bg-fg/5">
+              <button type="button" onClick={() => setShowWho((v) => !v)} aria-expanded={showWho} className="h-9 pointer-coarse:h-11 rounded-full border border-line px-3 text-sm font-semibold hover:bg-fg/5">
                 {showWho ? "Done" : "Change"}
               </button>
             </div>
             {showWho && (
               <div className="mt-2">
               <div className="flex flex-wrap justify-end gap-1.5">
-                <button type="button" onClick={toggleAll} disabled={!visible.length} className="h-9 rounded-full border border-line px-3 text-sm font-semibold hover:bg-fg/5 disabled:opacity-40">
+                <button type="button" onClick={toggleAll} disabled={!visible.length} className="h-9 pointer-coarse:h-11 rounded-full border border-line px-3 text-sm font-semibold hover:bg-fg/5 disabled:opacity-40">
                   {allVisible ? "Clear all" : q || onlyBehind ? "Select shown" : "Select all"}
                 </button>
               </div>
@@ -262,7 +263,7 @@ export function SendMail({ def, content, me, all, onClose, onSent }: { def: Mail
 
             <div className="mt-2 rounded-2xl border border-line">
               {visible.length === 0 ? (
-                <p className="p-4 text-sm text-muted">No one matches. Clear the search or the filter.</p>
+                <p className="p-4 text-sm text-muted">{onlyBehind && !q.trim() ? "No one is behind. Untick \"Show only people behind\" to see everyone." : "No one matches. Clear the search or the filter."}</p>
               ) : (
                 <ul className="divide-y divide-line">
                   {visible.map((r) => {

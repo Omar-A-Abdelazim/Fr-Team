@@ -68,6 +68,10 @@ export type Sponsor = {
   aiBrief?: string;
   aiBriefPain?: string;
   aiBriefAt?: unknown;
+  /** The AI's data check opinion (JSON), the details it looked at, and when. See src/lib/ai-check.ts. */
+  aiCheck?: string | null;
+  aiCheckFor?: string | null;
+  aiCheckAt?: string | null;
   status: SponsorStatus;
   refusal: Refusal | null;
   approved: boolean;

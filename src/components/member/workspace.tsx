@@ -150,7 +150,7 @@ export function Workspace() {
                 key={f.key}
                 onClick={() => setFilter(f.key)}
                 className={cn(
-                  "fx-hop relative isolate shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
+                  "fx-hop relative isolate shrink-0 rounded-full px-3.5 py-1.5 pointer-coarse:py-3 text-sm font-medium transition-colors",
                   filter === f.key ? "text-[#071a33]" : "text-muted hover:text-fg",
                 )}
               >
@@ -212,7 +212,7 @@ export function Workspace() {
                         onClick={() => setEditing(s)}
                         aria-label={`Edit ${s.name}`}
                         title="Edit details"
-                        className="grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-fg/10 hover:text-fg"
+                        className="grid size-8 shrink-0 place-items-center rounded-full pointer-coarse:size-11 text-muted hover:bg-fg/10 hover:text-fg"
                       >
                         <Pencil className="size-4" />
                       </button>
@@ -245,7 +245,7 @@ export function Workspace() {
                         <select
                           value={s.status}
                           onChange={(e) => changeStatus(s, e.target.value as SponsorStatus)}
-                          className="h-8 cursor-pointer appearance-none rounded-full pl-3 pr-7 text-xs font-semibold outline-none transition-[filter] duration-150 hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky"
+                          className="h-8 pointer-coarse:h-11 cursor-pointer appearance-none rounded-full pl-3 pr-7 text-xs font-semibold outline-none transition-[filter] duration-150 hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky"
                           style={{ background: meta.color, color: meta.ink }}
                         >
                           {STATUSES.map((st) => (
@@ -261,17 +261,17 @@ export function Workspace() {
                     )}
                     <div className="flex gap-1 text-muted">
                       {s.linkedin && (
-                        <a href={socialLink(s.linkedin)} target="_blank" rel="noreferrer" aria-label={`${s.name} on LinkedIn`} className="grid size-8 place-items-center rounded-full hover:bg-fg/5 hover:text-fg">
+                        <a href={socialLink(s.linkedin)} target="_blank" rel="noreferrer" aria-label={`${s.name} on LinkedIn`} className="grid size-8 place-items-center rounded-full pointer-coarse:size-11 hover:bg-fg/5 hover:text-fg">
                           <LinkedInIcon />
                         </a>
                       )}
                       {s.instagram && (
-                        <a href={socialLink(s.instagram, true)} target="_blank" rel="noreferrer" aria-label={`${s.name} on Instagram`} className="grid size-8 place-items-center rounded-full hover:bg-fg/5 hover:text-fg">
+                        <a href={socialLink(s.instagram, true)} target="_blank" rel="noreferrer" aria-label={`${s.name} on Instagram`} className="grid size-8 place-items-center rounded-full pointer-coarse:size-11 hover:bg-fg/5 hover:text-fg">
                           <InstagramIcon />
                         </a>
                       )}
                       {s.website && (
-                        <a href={socialLink(s.website)} target="_blank" rel="noreferrer" aria-label={`${s.name} website`} className="grid size-8 place-items-center rounded-full hover:bg-fg/5 hover:text-fg">
+                        <a href={socialLink(s.website)} target="_blank" rel="noreferrer" aria-label={`${s.name} website`} className="grid size-8 place-items-center rounded-full pointer-coarse:size-11 hover:bg-fg/5 hover:text-fg">
                           <Globe className="size-4" />
                         </a>
                       )}

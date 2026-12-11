@@ -30,6 +30,33 @@ import { REPEAT_PENALTY, collectPointsFor } from "@/lib/scoring";
 import { formatScoreBreakdown, scoreOf, typeLabel } from "@/lib/scoring";
 import type { Sponsor } from "@/types";
 
+type Pick = "different" | "same" | "repeat";
+
+const plainName = (v: string) =>
+  v
+    .toLowerCase()
+    .replace(/\b(co|company|group|inc|ltd|llc|egypt|eg|the|for|and)\b/g, " ")
+    .replace(/[^a-z0-9\u0600-\u06ff]+/g, "");
+
+/** A suggested answer for a flagged entry, worked out from the data. Only a hint: the admin still picks. */
+function suggest(s: Sponsor, match: Sponsor | undefined): { pick: Pick; why: string } | null {
+  const flag = s.duplicateFlag;
+  if (!flag || !match) return null;
+  if (match.ownerId === s.ownerId) return { pick: "repeat", why: `${s.ownerName} logged both entries.` };
+  const a = plainName(s.name);
+  const b = plainName(match.name);
+  const sameName = !!a && !!b && (a === b || a.includes(b) || b.includes(a));
+  const companyLink = (flag.matchedOn ?? []).some((f) => f === "website" || f === "facebook" || f === "instagram" || f === "linkedin");
+  if (sameName || companyLink) {
+    const otherEmail = !!s.email?.trim() && !!match.email?.trim() && s.email.trim().toLowerCase() !== match.email.trim().toLowerCase();
+    return {
+      pick: "same",
+      why: `${sameName ? "Same name" : "Same company link"} as ${match.ownerName}'s entry.${otherEmail ? " The email is different, so it stays in their list." : ""}`,
+    };
+  }
+  return { pick: "different", why: "Only the contact details match and the names are different." };
+}
+
 export function ApprovalQueue({
   sponsors,
   limit = 5,
@@ -185,6 +212,8 @@ export function ApprovalQueue({
               ? sponsors.find((x) => x.id === flag.matchId)
               : undefined;
             const matchName = match?.name ?? flag?.matchName ?? "another entry";
+            const hint = suggest(s, match);
+            const ring = (p: Pick) => (hint?.pick === p ? " ring-2 ring-current ring-offset-2 ring-offset-raised" : "");
             const sameText = flag?.matchedOn?.length
               ? `same ${formatMatchedFields(flag.matchedOn)}`
               : "";
@@ -269,7 +298,7 @@ export function ApprovalQueue({
                         onClick={() => void confirmEntry(s)}
                         aria-label={`Mark ${s.name} as checked`}
                         title="Looks good"
-                        className="flex size-9 items-center justify-center rounded-full bg-mint/20 text-mint transition-colors hover:bg-mint hover:text-[#071a33]"
+                        className="flex size-9 pointer-coarse:size-11 items-center justify-center rounded-full bg-mint/20 text-mint transition-colors hover:bg-mint hover:text-[#071a33]"
                       >
                         <Check className="size-4" />
                       </motion.button>
@@ -279,7 +308,7 @@ export function ApprovalQueue({
                       onClick={() => setEditing(s)}
                       aria-label={`Edit ${s.name}`}
                       title="Edit sponsor"
-                      className="flex size-9 items-center justify-center rounded-full border border-line text-muted transition-colors hover:bg-fg/5 hover:text-fg"
+                      className="flex size-9 pointer-coarse:size-11 items-center justify-center rounded-full border border-line text-muted transition-colors hover:bg-fg/5 hover:text-fg"
                     >
                       <Pencil className="size-3.5" aria-hidden />
                     </button>
@@ -290,7 +319,7 @@ export function ApprovalQueue({
                         onClick={() => setDeleting(s)}
                         aria-label={`Delete ${s.name}`}
                         title="Delete sponsor"
-                        className="flex size-9 items-center justify-center rounded-full bg-coral/20 text-coral transition-colors hover:bg-coral hover:text-[#071a33]"
+                        className="flex size-9 pointer-coarse:size-11 items-center justify-center rounded-full bg-coral/20 text-coral transition-colors hover:bg-coral hover:text-[#071a33]"
                       >
                         <Trash2 className="size-3.5" aria-hidden />
                       </button>
@@ -321,6 +350,12 @@ export function ApprovalQueue({
                           : ""}
                         Click to compare side by side.
                       </span>
+                      {hint && (
+                        <span className="mt-1.5 block font-semibold text-fg">
+                          Suggested: {hint.pick === "different" ? "Different" : hint.pick === "same" ? "Same" : "Repeat"}.{" "}
+                          <span className="font-normal text-muted">{hint.why}</span>
+                        </span>
+                      )}
                     </span>
                   </button>
                 )}
@@ -330,7 +365,7 @@ export function ApprovalQueue({
                       type="button"
                       onClick={() => void confirmEntry(s)}
                       title="They're different companies. Full points."
-                      className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-mint/15 px-3 text-sm font-semibold text-mint transition-colors hover:bg-mint hover:text-[#071a33]"
+                      className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-mint/15 px-3 text-sm font-semibold text-mint transition-colors hover:bg-mint hover:text-[#071a33]${ring("different")}`}
                     >
                       <Check className="size-4" aria-hidden />
                       Different: +{collectPointsFor(s.partnerType, false)}
@@ -339,7 +374,7 @@ export function ApprovalQueue({
                       type="button"
                       onClick={() => void sameMinusOne(s)}
                       title="Same company found again. One point less. A different email stays theirs; anything else new goes to the first entry."
-                      className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-amber/15 px-3 text-sm font-semibold text-amber transition-colors hover:bg-amber hover:text-[#071a33]"
+                      className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-amber/15 px-3 text-sm font-semibold text-amber transition-colors hover:bg-amber hover:text-[#071a33]${ring("same")}`}
                     >
                       <Copy className="size-4" aria-hidden />
                       Same: +{collectPointsFor(s.partnerType, true)}
@@ -348,7 +383,7 @@ export function ApprovalQueue({
                       type="button"
                       onClick={() => void removeRepeat(s)}
                       title={`A repeat. Removes it with its points and takes ${Math.abs(REPEAT_PENALTY)} more point off ${s.ownerName}.`}
-                      className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-coral/15 px-3 text-sm font-semibold text-coral transition-colors hover:bg-coral hover:text-[#071a33]"
+                      className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-coral/15 px-3 text-sm font-semibold text-coral transition-colors hover:bg-coral hover:text-[#071a33]${ring("repeat")}`}
                     >
                       <Trash2 className="size-4" aria-hidden />
                       Repeat: remove, {REPEAT_PENALTY}

@@ -125,7 +125,7 @@ export function MailPreview({
               type="button"
               onClick={() => setMode(m)}
               aria-pressed={mode === m}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 ${mode === m ? "bg-sky text-[#071a33]" : "text-muted hover:text-fg"}`}
+              className={`inline-flex h-8 pointer-coarse:h-11 items-center gap-1.5 rounded-full px-3 ${mode === m ? "bg-sky text-[#071a33]" : "text-muted hover:text-fg"}`}
             >
               {m === "light" ? <Sun className="size-3.5" aria-hidden /> : <Moon className="size-3.5" aria-hidden />}
               {m === "light" ? "Light" : "Dark"}

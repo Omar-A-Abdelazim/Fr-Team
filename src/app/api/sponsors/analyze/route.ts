@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { FIRESTORE, getCaller, isFail, json } from "@/lib/server/auth";
 import { analyzeCompany, briefFields } from "@/lib/server/analyze";
+import { runDataCheck } from "@/lib/server/data-check";
 
 export const maxDuration = 120;
 
@@ -20,6 +21,9 @@ export async function POST(req: Request) {
   const f = ((await res.json()) as { fields?: Record<string, { stringValue?: string }> }).fields ?? {};
   const g = (k: string) => f[k]?.stringValue ?? "";
   if (g("ownerId") !== me.uid && me.role !== "admin") return json({ error: "Not your sponsor." }, 403);
+
+  // A new company also gets the AI's data check for the Data check page (saved with the service account).
+  if (!g("aiCheckAt")) after(() => runDataCheck(id, Date.now() + 100_000).then(() => undefined));
 
   after(async () => {
     const started = Date.now();
