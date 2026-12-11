@@ -1,5 +1,5 @@
 import { FB_PROJECT, getCaller, isFail, json, type Caller } from "@/lib/server/auth";
-import { serviceAccountReady, serviceToken } from "@/lib/server/gcp";
+import { missingServiceEnv, serviceAccountReady, serviceToken } from "@/lib/server/gcp";
 import { reviewerOf, type ReviewerKey } from "@/lib/review";
 
 export const API = `https://firestore.googleapis.com/v1/projects/${FB_PROJECT}/databases/(default)/documents`;
@@ -10,6 +10,6 @@ export async function reviewCaller(req: Request): Promise<{ me: Caller; key: Rev
   if (isFail(me)) return json({ error: me.error }, me.status);
   const key = reviewerOf(me);
   if (!key) return json({ error: "Data check is for Omar, Basmala, Shehab and Taher." }, 403);
-  if (!serviceAccountReady()) return json({ error: "The server isn't set up for this yet." }, 503);
+  if (!serviceAccountReady()) return json({ error: `The server isn't set up for this yet (missing ${missingServiceEnv().join(" and ")}).` }, 503);
   return { me, key, token: await serviceToken() };
 }

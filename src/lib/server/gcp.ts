@@ -11,6 +11,11 @@ function privateKey() {
   return raw.trim().replace(/^["']|["']$/g, "").replace(/\\n/g, "\n");
 }
 
+/** Names (never values) of the service-account settings this deployment lacks, to say what to add. */
+export function missingServiceEnv() {
+  return ["FIREBASE_ADMIN_CLIENT_EMAIL", "FIREBASE_ADMIN_PRIVATE_KEY"].filter((k) => !process.env[k]?.trim());
+}
+
 export function serviceAccountReady() {
   return !!(process.env.FIREBASE_ADMIN_CLIENT_EMAIL && process.env.FIREBASE_ADMIN_PRIVATE_KEY);
 }
