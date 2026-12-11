@@ -34,7 +34,9 @@ const EVENT_MEANING: Record<string, string> = {
   upcoming: "the team's other upcoming events for university students",
 };
 
-export async function checkCompanyData(c: CheckInput, deadline: number): Promise<AiCheck | null> {
+export type CheckFail = { error: string; status: number };
+
+export async function checkCompanyData(c: CheckInput, deadline: number): Promise<AiCheck | CheckFail> {
   const siteText = c.website ? await readWebsite(c.website, 3000) : "";
   const prompt = [
     "You help a university student team (IEEE MET student branch, Egypt) filter the companies they plan to ask for sponsorship.",
@@ -73,10 +75,10 @@ export async function checkCompanyData(c: CheckInput, deadline: number): Promise
     .filter(Boolean)
     .join("\n\n");
   const r = await ask(prompt, { timeoutMs: 30_000, deadline });
-  if (!r.ok) return null;
+  if (!r.ok) return { error: r.error, status: r.status };
   const out = parseJson<{ issues?: unknown }>(r.text);
-  if (!out || !Array.isArray(out.issues)) return null;
-  return parseAiCheck(JSON.stringify({ issues: out.issues }));
+  const check = out && Array.isArray(out.issues) ? parseAiCheck(JSON.stringify({ issues: out.issues })) : null;
+  return check ?? { error: "The AI's answer came back garbled.", status: 502 };
 }
 
 export function inputFromFields(f: Record<string, FsValue | undefined>): CheckInput {
@@ -102,26 +104,27 @@ export function inputFromFields(f: Record<string, FsValue | undefined>): CheckIn
 
 /**
  * Reads the company, asks the AI and saves its opinion with the service account.
- * Quiet on every failure: no opinion is saved and nothing is shown.
+ * On failure nothing is saved, and the reason comes back so the page can say it.
  */
-export async function runDataCheck(id: string, deadline: number, token?: string): Promise<AiCheck | null> {
+export async function runDataCheck(id: string, deadline: number, token?: string): Promise<{ check: AiCheck } | CheckFail> {
+  const fail = (error: string, status = 502): CheckFail => ({ error, status });
   try {
-    if (!token && !serviceAccountReady()) return null;
+    if (!token && !serviceAccountReady()) return fail("The server isn't set up for this.", 503);
     const t = token ?? (await serviceToken());
     const H = { Authorization: `Bearer ${t}`, "Content-Type": "application/json" };
     const res = await fetch(`${API}/sponsors/${encodeURIComponent(id)}`, { headers: H });
-    if (!res.ok) return null;
+    if (!res.ok) return fail(res.status === 404 ? "This company isn't there anymore." : `Couldn't read the company (${res.status}).`, res.status === 404 ? 404 : 502);
     const cur = (await res.json()) as { fields?: Record<string, FsValue> };
     const input = inputFromFields(cur.fields ?? {});
-    if (!input.name) return null;
+    if (!input.name) return fail("The company has no name.", 400);
     // someone else (another checker's page or the cron) may have just done it
     const f0 = cur.fields ?? {};
     if (fromFs(f0.aiCheckFor) === aiCheckKey(input)) {
       const have = parseAiCheck(fromFs(f0.aiCheck));
-      if (have) return have;
+      if (have) return { check: have };
     }
     const ai = await checkCompanyData(input, deadline);
-    if (!ai) return null;
+    if ("error" in ai) return ai;
     // the link rules show on the page anyway, so keep only what the AI adds
     const known = new Set(linkIssues(input).map((i) => i.field));
     const check: AiCheck = { ...ai, issues: ai.issues.filter((i) => !known.has(i.field)) };
@@ -133,8 +136,8 @@ export async function runDataCheck(id: string, deadline: number, token?: string)
       headers: H,
       body: JSON.stringify({ fields: fieldsOf(fields) }),
     });
-    return w.ok ? check : null;
-  } catch {
-    return null;
+    return w.ok ? { check } : fail(`Couldn't save the AI's opinion (${w.status}).`);
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "Something went wrong.");
   }
 }

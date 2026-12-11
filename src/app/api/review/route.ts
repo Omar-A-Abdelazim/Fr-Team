@@ -52,9 +52,9 @@ export async function POST(req: Request) {
 
   // Ask the AI for its opinion on one company now (for companies logged before the AI check existed).
   if (b.action === "aicheck") {
-    const check = await runDataCheck(id, Date.now() + 50_000, token);
-    if (!check) return json({ error: "The AI couldn't look at it right now. Try again in a minute." }, 502);
-    return json({ ok: true, check });
+    const r = await runDataCheck(id, Date.now() + 50_000, token);
+    if ("error" in r) return json({ error: r.error, quota: r.status === 429 }, r.status === 429 ? 429 : r.status === 404 ? 404 : 502);
+    return json({ ok: true, check: r.check });
   }
 
   if (b.action === "check") return patch({ checkedBy: me.uid, checkedByName: me.name, checkedAt: now.toISOString() });

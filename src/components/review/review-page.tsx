@@ -88,20 +88,32 @@ export function ReviewPage() {
     return [...mine.sort(byAge), ...rest.sort(byAge)].map((s) => s.id);
   }, [me, sponsors, split]);
   // what the AI is doing per company right now, so a row with no opinion never looks like a pass
-  const [aiState, setAiState] = useState<Record<string, "checking" | "failed">>({});
-  const [aiPaused, setAiPaused] = useState(false);
-  const runAiCheck = useCallback(async (id: string) => {
-    setAiState((m) => ({ ...m, [id]: "checking" }));
-    const ok = await mailApi("/api/review", { method: "POST", body: JSON.stringify({ id, action: "aicheck" }) })
-      .then(() => true)
-      .catch(() => false);
+  const [aiState, setAiState] = useState<Record<string, AiRow>>({});
+  const [aiRun, setAiRun] = useState<{ doneNow: number; msPer: number; pausedUntil: number | null; why: string }>({
+    doneNow: 0,
+    msPer: 0,
+    pausedUntil: null,
+    why: "",
+  });
+  const runAiCheck = useCallback(async (id: string): Promise<{ ok: true } | { ok: false; why: string; quota: boolean }> => {
+    setAiState((m) => ({ ...m, [id]: { state: "checking" } }));
+    const t0 = Date.now();
+    const res = await mailApi("/api/review", { method: "POST", body: JSON.stringify({ id, action: "aicheck" }) })
+      .then(() => ({ ok: true as const }))
+      .catch((e: unknown) => {
+        const why = e instanceof Error ? e.message : "Something went wrong.";
+        return { ok: false as const, why, quota: /quota|limit/i.test(why) };
+      });
+    const took = Date.now() - t0;
     setAiState((m) => {
       const next = { ...m };
-      if (ok) delete next[id];
-      else next[id] = "failed";
+      // a used-up quota isn't this company's fault: it goes back in the queue
+      if (res.ok || res.quota) delete next[id];
+      else next[id] = { state: "failed", why: res.why };
       return next;
     });
-    return ok;
+    if (res.ok) setAiRun((r) => ({ ...r, doneNow: r.doneNow + 1, msPer: r.doneNow ? (r.msPer * r.doneNow + took) / (r.doneNow + 1) : took }));
+    return res;
   }, []);
   const aiQueue = useRef<string[]>([]);
   useEffect(() => {
@@ -114,25 +126,44 @@ export function ReviewPage() {
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
     void (async () => {
       let fails = 0;
-      while (!stop && fails < 3) {
+      while (!stop) {
         const id = aiQueue.current.find((x) => !tried.has(x));
         if (!id) {
           await wait(15_000); // new companies may come in
           continue;
         }
         tried.add(id);
-        const ok = await runAiCheck(id);
-        fails = ok ? 0 : fails + 1;
-        await wait(ok ? 5_000 : 60_000);
+        const r = await runAiCheck(id);
+        if (stop) break;
+        if (r.ok) {
+          fails = 0;
+          setAiRun((x) => (x.pausedUntil || x.why ? { ...x, pausedUntil: null, why: "" } : x));
+          await wait(AI_GAP);
+          continue;
+        }
+        fails++;
+        if (r.quota || fails >= 3) {
+          // the free AI quota is shared with email research, so back off instead of hammering it
+          if (r.quota) tried.delete(id);
+          fails = 0;
+          setAiRun((x) => ({ ...x, pausedUntil: Date.now() + AI_PAUSE, why: r.quota ? "the AI's free limit is used up for now" : r.why }));
+          await wait(AI_PAUSE);
+          setAiRun((x) => ({ ...x, pausedUntil: null }));
+        } else await wait(20_000);
       }
-      // three misses in a row: usually the free AI quota for now
-      if (!stop) setAiPaused(true);
     })();
     return () => {
       stop = true;
     };
   }, [me, loading, runAiCheck]);
   const aiDone = sponsors.length - aiTodo.length;
+  const nowChecking = sponsors.find((s) => aiState[s.id]?.state === "checking")?.name;
+  const minsLeft = aiRun.doneNow >= 2 ? Math.ceil((aiTodo.length * (aiRun.msPer + AI_GAP)) / 60_000) : 0;
+  const aiLine = !aiTodo.length
+    ? "The AI has looked at every company."
+    : aiRun.pausedUntil
+      ? `The AI has looked at ${aiDone} of ${sponsors.length} companies. Paused: ${aiRun.why}. It tries again at ${new Date(aiRun.pausedUntil).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} while this page is open.`
+      : `The AI has looked at ${aiDone} of ${sponsors.length} companies and keeps going while this page is open.${nowChecking ? ` Now checking ${nowChecking}.` : ""}${minsLeft ? ` About ${minsLeft} min left at this pace.` : ""}`;
 
   // After a tick, move to the next company so the checker can keep going without hunting for it.
   const focusNext = useRef<string | null>(null);
@@ -181,11 +212,7 @@ export function ReviewPage() {
         {!loading && sponsors.length > 0 && (
           <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-muted">
             <Sparkles className="size-3.5 text-sky" aria-hidden />
-            {!aiTodo.length
-              ? "The AI has looked at every company."
-              : aiPaused
-                ? `The AI has looked at ${aiDone} of ${sponsors.length} companies. It stopped for now, likely out of its free daily quota. Reload the page later to carry on.`
-                : `The AI has looked at ${aiDone} of ${sponsors.length} companies and keeps going while this page is open.`}
+            {aiLine}
           </p>
         )}
       </header>
@@ -329,7 +356,7 @@ export function ReviewPage() {
                           </a>
                         ))}
                     </div>
-                    <DataHints s={s} state={aiState[s.id]} paused={aiPaused} onRetry={() => void runAiCheck(s.id)} />
+                    <DataHints s={s} state={aiState[s.id]} paused={!!aiRun.pausedUntil} onRetry={() => void runAiCheck(s.id)} />
                     <p className="mt-1 text-xs text-muted">
                       Logged by {s.ownerName}
                       {done && <span className="no-underline"> · checked by {s.checkedByName} {when(s.checkedAt)}</span>}
@@ -406,19 +433,24 @@ export function ReviewPage() {
 }
 
 /** What looks off about a company: link rules right away, plus the AI's opinion once it has looked. Only hints. */
+type AiRow = { state: "checking" } | { state: "failed"; why: string };
+/** Pause between AI checks, and how long to wait when the free AI limit is used up. */
+const AI_GAP = 3_000;
+const AI_PAUSE = 5 * 60_000;
+
 /** Every row says where the AI stands: issues, looks fine, checking, waiting, or couldn't check. */
-function DataHints({ s, state, paused, onRetry }: { s: Sponsor; state?: "checking" | "failed"; paused: boolean; onRetry: () => void }) {
+function DataHints({ s, state, paused, onRetry }: { s: Sponsor; state?: AiRow; paused: boolean; onRetry: () => void }) {
   const links = linkIssues(s);
   const ai = currentAiCheck(s);
   const notes = [...links.map((i) => i.note), ...(ai?.issues ?? []).map((i) => i.note)];
-  const status = ai ? null : state === "checking" ? (
+  const status = ai ? null : state?.state === "checking" ? (
     <p className="mt-1.5 inline-flex items-center gap-1 text-xs text-sky">
       <Sparkles className="size-3.5 animate-pulse motion-reduce:animate-none" aria-hidden /> AI is checking this one…
     </p>
-  ) : state === "failed" ? (
+  ) : state?.state === "failed" ? (
     <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
       <span className="inline-flex items-center gap-1">
-        <Sparkles className="size-3.5" aria-hidden /> The AI couldn&apos;t check this one yet.
+        <Sparkles className="size-3.5" aria-hidden /> The AI couldn&apos;t check this one: {state.why}
       </span>
       <button type="button" onClick={onRetry} className="rounded-full border border-line px-2.5 py-1 pointer-coarse:py-3 font-semibold text-fg hover:bg-fg/5">
         Try again
@@ -426,7 +458,7 @@ function DataHints({ s, state, paused, onRetry }: { s: Sponsor; state?: "checkin
     </p>
   ) : (
     <p className="mt-1.5 inline-flex items-center gap-1 text-xs text-muted">
-      <Sparkles className="size-3.5" aria-hidden /> {paused ? "Not checked by the AI yet. It carries on when you reload later." : "Not checked by the AI yet. It's in the queue."}
+      <Sparkles className="size-3.5" aria-hidden /> {paused ? "Not checked by the AI yet. Waiting for the AI's limit to reset." : "Not checked by the AI yet. It's in the queue."}
     </p>
   );
   if (notes.length) {

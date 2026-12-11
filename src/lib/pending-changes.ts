@@ -22,6 +22,6 @@ export const PENDING: PendingChange[] = [
   },
   {
     title: "Every company shows where the AI stands",
-    detail: "No company is left blank anymore. Each one says \"Looks fine\", shows the yellow box, says the AI is checking it now, says it's still in the queue, or says the AI couldn't check it yet with a Try again button. The top line also says when the AI has stopped for the day because its free quota ran out.",
+    detail: "No company is left blank anymore. Each one says \"Looks fine\", shows the yellow box, says the AI is checking it now, says it's still in the queue, or says why the AI couldn't check it, with a Try again button. The top line shows which company it's on now and roughly how many minutes are left. If the AI's free limit runs out, it says so and tries again by itself every 5 minutes while the page is open, instead of stopping quietly.",
   },
 ];

@@ -129,8 +129,8 @@ async function backfillDataChecks(token: string, until: number) {
   for (const d of todo.slice(0, CHECKS_PER_RUN)) {
     if (Date.now() > until - 45_000) break;
     const id = d.name.split("/").pop()!;
-    const ok = await runDataCheck(id, Math.min(Date.now() + 40_000, until - 5_000), token);
-    if (!ok) break;
+    const r = await runDataCheck(id, Math.min(Date.now() + 40_000, until - 5_000), token);
+    if ("error" in r) break;
     done++;
     await new Promise((r) => setTimeout(r, 4000)); // a pause between calls, kind to the free quota
   }
