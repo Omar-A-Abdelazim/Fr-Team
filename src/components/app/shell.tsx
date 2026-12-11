@@ -8,7 +8,8 @@ import { ViewTransition, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
 import { Inbox, LibraryBig, ListChecks, UserCheck, BarChart3, Building2, CheckCheck, LogOut, Mail, Send, Sparkles, Star, Trophy, Users } from "lucide-react";
-import { reviewerOf } from "@/lib/review";
+import { reviewerOf, splitAmong } from "@/lib/review";
+import { useSponsors } from "@/lib/firebase/data";
 import { Logo } from "@/components/brand/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
@@ -51,26 +52,46 @@ function UserAvatar({ photoURL, color, name, missing, size }: { photoURL?: strin
   );
 }
 
-const MEMBER_NAV = [
+const MEMBER_NAV: NavItem[] = [
   { href: "/app", label: "My sponsors", icon: Building2 },
   { href: "/app/leaderboard", label: "Leaderboard", icon: Trophy },
   { href: "/app/emails", label: "Email composer", icon: Mail },
   { href: "/app/sent", label: "My emails", icon: Inbox },
 ];
 
-const ADMIN_NAV = [
+type NavItem = { href: string; label: string; icon: LucideIcon; group?: string };
+
+// Admin menu, in the order it shows, under small headings so the daily jobs sit together.
+const ADMIN_NAV: NavItem[] = [
   { href: "/admin", label: "Overview", icon: BarChart3 },
-  { href: "/admin/sponsors", label: "All sponsors", icon: Building2 },
-  { href: "/admin/ratings", label: "Ratings", icon: Star },
-  { href: "/admin/accounts", label: "Accounts", icon: UserCheck },
-  { href: "/admin/approvals", label: "New entries", icon: CheckCheck },
-  { href: "/admin/insights", label: "Refusal insights", icon: Sparkles },
-  { href: "/admin/emails", label: "Email composer", icon: Mail },
-  { href: "/admin/mails", label: "Team mails", icon: Send },
-  { href: "/admin/templates", label: "Templates", icon: LibraryBig },
+  { href: "/admin/approvals", label: "New entries", icon: CheckCheck, group: "Daily work" },
+  { href: "/admin/review", label: "Data check", icon: ListChecks, group: "Daily work" },
+  { href: "/admin/sponsors", label: "All sponsors", icon: Building2, group: "Daily work" },
+  { href: "/admin/emails", label: "Email composer", icon: Mail, group: "Communication" },
+  { href: "/admin/mails", label: "Team mails", icon: Send, group: "Communication" },
+  { href: "/admin/templates", label: "Templates", icon: LibraryBig, group: "Communication" },
+  { href: "/admin/ratings", label: "Ratings", icon: Star, group: "Tracking" },
+  { href: "/admin/insights", label: "Refusal insights", icon: Sparkles, group: "Tracking" },
+  { href: "/admin/accounts", label: "Accounts", icon: UserCheck, group: "Team" },
 ];
 
-const HR_NAV = [
+/** A small count next to a menu item, e.g. entries waiting for a look. */
+function CountBadge({ n, active, className }: { n: number; active?: boolean; className?: string }) {
+  if (n <= 0) return null;
+  return (
+    <span
+      className={cn(
+        "grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums leading-none",
+        active ? "bg-night/15 text-night" : "bg-amber text-[#071a33]",
+        className,
+      )}
+    >
+      {n > 99 ? "99+" : n}
+    </span>
+  );
+}
+
+const HR_NAV: NavItem[] = [
   { href: "/hr/overview", label: "Overview", icon: BarChart3 },
   { href: "/hr", label: "Team stats", icon: Users },
   { href: "/hr/ratings", label: "Weekly ratings", icon: Star },
@@ -83,9 +104,30 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
   const { profile, signOut } = useAuth();
   const isAdmin = profile?.role === "admin";
   const name = profile?.name ?? "";
-  const baseNav = variant === "admin" ? ADMIN_NAV : variant === "hr" ? HR_NAV : MEMBER_NAV;
-  // the four data checkers get their page in whichever area they're in
-  const nav = variant !== "hr" && reviewerOf(profile) ? [...baseNav, { href: variant === "admin" ? "/admin/review" : "/app/review", label: "Data check", icon: ListChecks }] : baseNav;
+  const me = variant === "hr" ? null : reviewerOf(profile);
+  // the four data checkers get their page in whichever area they're in (the admin menu already has its spot)
+  const nav: NavItem[] =
+    variant === "admin"
+      ? ADMIN_NAV.filter((n) => n.href !== "/admin/review" || me)
+      : variant === "hr"
+        ? HR_NAV
+        : me
+          ? [...MEMBER_NAV, { href: "/app/review", label: "Data check", icon: ListChecks }]
+          : MEMBER_NAV;
+
+  // Counts next to New entries (waiting for an admin) and Data check (your companies not ticked yet).
+  const { sponsors, scored } = useSponsors(variant === "admin" || !!me);
+  const counts: Record<string, number> = {};
+  if (variant === "admin") counts["/admin/approvals"] = scored.filter((s) => !s.reviewed).length;
+  if (me) {
+    const split = splitAmong(sponsors);
+    counts[variant === "admin" ? "/admin/review" : "/app/review"] = sponsors.filter((s) => !s.checkedBy && split.get(s.id) === me).length;
+  }
+  const countLabel = (href: string) => {
+    const n = counts[href] ?? 0;
+    if (!n) return undefined;
+    return href.endsWith("/approvals") ? `${n} waiting for a look` : `${n} left for you to check`;
+  };
   const home = profile?.role === "hr" ? "/hr/overview" : "/app";
   const reduce = !!useReducedMotion();
   const exact = nav.findIndex((n) => n.href === pathname);
@@ -109,10 +151,14 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
 
         <nav className="hidden lg:-mx-2 lg:mt-10 lg:block lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:px-2 lg:pb-4">
           <ul className="space-y-1">
-            {nav.map((item) => {
+            {nav.map((item, i) => {
               const active = pathname === item.href || (item.href === "/hr" && pathname.startsWith("/hr/members"));
+              const heading = item.group && item.group !== nav[i - 1]?.group ? item.group : null;
               return (
                 <li key={item.href}>
+                  {heading && (
+                    <p className="mb-1.5 mt-5 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted/80">{heading}</p>
+                  )}
                   <MotionLink
                     href={item.href}
                     transitionTypes={travel(item.href)}
@@ -131,6 +177,8 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
                     )}
                     <NavIcon icon={item.icon} active={active} reduce={reduce} />
                     {item.label}
+                    {countLabel(item.href) && <span className="sr-only">, {countLabel(item.href)}</span>}
+                    <CountBadge n={counts[item.href] ?? 0} active={active} className="ml-auto" />
                   </MotionLink>
                 </li>
               );
@@ -211,8 +259,12 @@ export function Shell({ children, variant }: { children: React.ReactNode; varian
                 active ? "bg-gold font-semibold text-night" : "text-muted active:bg-fg/5",
               )}
             >
-              <item.icon className="size-5 shrink-0" aria-hidden />
+              <span className="relative">
+                <item.icon className="size-5 shrink-0" aria-hidden />
+                <CountBadge n={counts[item.href] ?? 0} className="absolute -right-3 -top-1.5 h-4 min-w-4 px-1 text-[10px]" />
+              </span>
               <span className="max-w-full truncate">{item.label}</span>
+              {countLabel(item.href) && <span className="sr-only">, {countLabel(item.href)}</span>}
             </Link>
           );
         })}

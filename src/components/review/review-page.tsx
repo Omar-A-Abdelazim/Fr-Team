@@ -2,7 +2,7 @@
 
 import { CalendarDays, Check, Mail, Pencil, Phone, RotateCcw, Search, Trash2, User, X } from "lucide-react";
 import { Facebook, Instagram, Linkedin } from "@/components/all-sponsors/icons";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { EditSponsor } from "@/components/member/add-sponsor";
 import { Sheet, mailApi } from "@/components/team-mail/mail-ui";
@@ -75,6 +75,19 @@ export function ReviewPage() {
       .filter((s) => !t || [s.name, s.contactName, s.email, s.phone, s.ownerName].some((v) => (v ?? "").toLowerCase().includes(t)))
       .sort((a, b) => Number(!!a.checkedBy) - Number(!!b.checkedBy) || (a.createdAt ?? "").localeCompare(b.createdAt ?? ""));
   }, [tab, groups, sponsors, show, q]);
+
+  // After a tick, move to the next company so the checker can keep going without hunting for it.
+  const focusNext = useRef<string | null>(null);
+  const tryFocusNext = useCallback(() => {
+    const id = focusNext.current;
+    if (!id) return;
+    const el = document.querySelector<HTMLButtonElement>(`[data-check="${id}"]`);
+    if (!el) return;
+    focusNext.current = null;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, []);
+  useEffect(tryFocusNext, [list, tryFocusNext]);
 
   const act = useCallback(async (s: Sponsor, body: Record<string, unknown>, ok: string) => {
     setBusy(s.id);
@@ -184,7 +197,16 @@ export function ReviewPage() {
                   <button
                     type="button"
                     disabled={busy === s.id}
-                    onClick={() => void act(s, { action: done ? "uncheck" : "check" }, "")}
+                    data-check={s.id}
+                    onClick={async () => {
+                      if (!done) {
+                        const i = list.findIndex((x) => x.id === s.id);
+                        focusNext.current = list.slice(i + 1).find((x) => !x.checkedBy)?.id ?? null;
+                      }
+                      const ok = await act(s, { action: done ? "uncheck" : "check" }, "");
+                      if (ok) tryFocusNext();
+                      else focusNext.current = null;
+                    }}
                     aria-label={done ? `Mark ${s.name} as not checked` : `Mark ${s.name} as checked`}
                     aria-pressed={done}
                     className={`mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg border-2 transition-colors disabled:opacity-50 ${done ? "border-mint bg-mint text-[#071a33]" : "border-line hover:border-sky"}`}

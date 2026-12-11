@@ -5,9 +5,12 @@ import {
   AlertTriangle,
   Check,
   Copy,
+  Mail,
   PartyPopper,
   Pencil,
+  Phone,
   Trash2,
+  User,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -229,6 +232,33 @@ export function ApprovalQueue({
                         </span>
                       )}
                     </div>
+                    {/* What was entered, so a quick look is enough to decide */}
+                    {[s.contactName, s.email, s.phone].some((v) => v?.trim()) ? (
+                      <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted">
+                        {s.contactName?.trim() && (
+                          <span className="inline-flex items-center gap-1">
+                            <User className="size-3" aria-label="Contact" />
+                            {s.contactName}
+                          </span>
+                        )}
+                        {s.email?.trim() && (
+                          <span className="inline-flex min-w-0 items-center gap-1">
+                            <Mail className="size-3 shrink-0" aria-label="Email" />
+                            <span className="truncate">{s.email}</span>
+                          </span>
+                        )}
+                        {s.phone?.trim() && (
+                          <span className="inline-flex items-center gap-1">
+                            <Phone className="size-3" aria-label="Phone" />
+                            {s.phone}
+                          </span>
+                        )}
+                      </p>
+                    ) : (
+                      <p className="mt-1.5 text-xs font-medium text-amber">
+                        No contact details entered
+                      </p>
+                    )}
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     {!flag && (
