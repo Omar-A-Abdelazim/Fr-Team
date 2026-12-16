@@ -234,3 +234,61 @@ export function rateWeek(byMember: Map<string, ScoreParts>, target = WEEK_TARGET
     };
   });
 }
+
+// ---- explaining points, line by line ----------------------------------------
+
+export type PointLine = {
+  sponsorId: string;
+  /** what this line is, in plain words */
+  what: string;
+  company: string;
+  type: string;
+  at: number;
+  points: number;
+  /** false: shown for checking, but gives nothing (the reason is in `note`) */
+  counts: boolean;
+  note: string;
+};
+
+/**
+ * Every point a member's entries give, one line each, plus entries that give nothing and why.
+ * The counted lines add up to exactly what sumScores() gives, so a total can be checked by hand.
+ */
+export function explainPoints(list: Sponsor[]): PointLine[] {
+  const out: PointLine[] = [];
+  for (const s of list) {
+    const p = rawScore(s);
+    const g = GROUP_OF[s.partnerType] ?? "Courses";
+    const created = toMs(s.createdAt) ?? toMs(s.updatedAt) ?? Date.now();
+    const events = scoreEvents(s);
+    const base = { sponsorId: s.id, company: s.name, type: s.penalty || typeof s.adjustment === "number" ? "" : GROUP_LABEL[g] ?? g };
+    const label = s.penalty
+      ? "Repeat penalty"
+      : typeof s.adjustment === "number"
+        ? "Manual change"
+        : s.creditOnly
+          ? "Same company found again (points only)"
+          : s.sharedFrom
+            ? "Same company found again"
+            : "New company";
+    if (p.collect) {
+      const ev = events.find((e) => e.kind === "collect");
+      out.push({ ...base, what: label, at: created, points: p.collect, counts: !!ev, note: ev ? (s.sharedFrom ? "one point less than new" : "") : "before this month started" });
+    } else if (!s.penalty && typeof s.adjustment !== "number") {
+      out.push({ ...base, what: label, at: created, points: 0, counts: false, note: s.approved ? "no points for this type" : "not approved" });
+    }
+    for (const kind of ["deal", "refusal"] as const) {
+      if (!p[kind]) continue;
+      const ev = events.find((e) => e.kind === kind);
+      out.push({
+        ...base,
+        what: kind === "deal" ? "Deal closed" : "Refusal with reason",
+        at: ev?.at ?? created,
+        points: p[kind],
+        counts: !!ev,
+        note: ev ? "" : "before this month started",
+      });
+    }
+  }
+  return out.sort((a, b) => b.at - a.at);
+}

@@ -19,7 +19,7 @@ import { EmailsTable, buildRows } from "@/components/tables/emails-table";
 import { REFUSAL_LABELS, STATUS_META, TYPE_COLOR } from "@/lib/constants";
 import { useAuth } from "@/lib/firebase/auth-context";
 import { adminDeleteSponsor, adminUpdateSponsor, useMembers, useMyEmails, useSponsors, linkEmails } from "@/lib/firebase/data";
-import { formatScoreBreakdown, scoreOf, sumScores, typeLabel } from "@/lib/scoring";
+import { explainPoints, formatScoreBreakdown, scoreOf, sumScores, typeLabel } from "@/lib/scoring";
 import type { Sponsor, SponsorStatus } from "@/types";
 import { cn } from "@/lib/utils";
 import { canViewHr } from "@/lib/hr";
@@ -29,11 +29,12 @@ const EASE = [0.16, 1, 0.3, 1] as const;
 const WAITING: SponsorStatus[] = ["not_contacted", "contacted", "no_reply", "replied", "follow_up"];
 const AGREED: SponsorStatus[] = ["accepted", "closed"];
 
-type Tab = "sponsors" | "emails" | "refusals" | "notes";
+type Tab = "sponsors" | "emails" | "refusals" | "notes" | "points";
 const BASE_TABS: { key: Tab; label: string }[] = [
   { key: "sponsors", label: "Sponsors" },
   { key: "emails", label: "Emails" },
   { key: "refusals", label: "Refusals" },
+  { key: "points", label: "Points" },
 ];
 
 type Group = "all" | "waiting" | "agreed" | "refused";
@@ -307,6 +308,8 @@ export function MemberProfile() {
 
           {tab === "notes" && canViewHr(profile) && member && <HrNotes memberId={uid} memberName={member.name} />}
 
+          {tab === "points" && member && <PointsBreakdown name={member.name} list={scored.filter((s) => s.ownerId === uid)} />}
+
           {tab === "refusals" && (
             <div className="space-y-6">
               {refusals.length === 0 ? (
@@ -427,6 +430,93 @@ function AdjustPoints({ memberId, name }: { memberId: string; name: string }) {
         {busy ? "Saving…" : "Save"}
       </button>
       <button type="button" onClick={() => setOpen(false)} className="h-10 rounded-xl border border-line px-3 text-sm font-semibold hover:bg-fg/5">Cancel</button>
+    </div>
+  );
+}
+
+/** Every point this member got, one line each, so the total can be checked by hand. */
+function PointsBreakdown({ name, list }: { name: string; list: Sponsor[] }) {
+  const lines = useMemo(() => explainPoints(list), [list]);
+  const total = sumScores(list).total;
+  const counted = lines.filter((l) => l.counts);
+  const sum = counted.reduce((a, l) => a + l.points, 0);
+  const byWhat = new Map<string, { n: number; pts: number }>();
+  for (const l of counted) {
+    const k = `${l.what}${l.type ? ` · ${l.type}` : ""}`;
+    const c = byWhat.get(k) ?? { n: 0, pts: 0 };
+    c.n++;
+    c.pts += l.points;
+    byWhat.set(k, c);
+  }
+  const fmt = (ms: number) => new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(ms);
+
+  function exportCsv() {
+    const rows = [["Date", "What", "Company", "Type", "Points", "Counts", "Note"], ...lines.map((l) => [fmt(l.at), l.what, l.company, l.type, String(l.points), l.counts ? "yes" : "no", l.note])];
+    const csv = rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(",")).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" }));
+    a.download = `${name.replace(/[^\w ]+/g, "").trim() || "member"} points.csv`;
+    a.click();
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-line bg-raised p-4">
+        <div>
+          <p className="text-sm text-muted">Total this month</p>
+          <p className="font-display text-4xl font-bold tabular-nums">{total}</p>
+          {sum !== total && <p className="mt-1 text-xs font-semibold text-coral">Lines add up to {sum}. Tell Claude: this is a bug.</p>}
+        </div>
+        <button type="button" onClick={exportCsv} disabled={!lines.length} className="h-10 rounded-full border border-line px-4 text-sm font-semibold hover:bg-fg/5 disabled:opacity-40">
+          Download as CSV
+        </button>
+      </div>
+
+      {byWhat.size > 0 && (
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {[...byWhat].map(([k, v]) => (
+            <li key={k} className="flex items-center justify-between rounded-xl border border-line px-3 py-2 text-sm">
+              <span>
+                {k} <span className="text-muted">× {v.n}</span>
+              </span>
+              <b className={`tabular-nums ${v.pts < 0 ? "text-coral" : ""}`}>{v.pts > 0 ? "+" : ""}{v.pts}</b>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="overflow-x-auto rounded-2xl border border-line">
+        <table className="w-full text-sm">
+          <thead className="text-left text-muted">
+            <tr className="border-b border-line">
+              <th className="px-3 py-2 font-medium">When</th>
+              <th className="px-3 py-2 font-medium">What</th>
+              <th className="px-3 py-2 font-medium">Company</th>
+              <th className="px-3 py-2 text-right font-medium">Points</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.length === 0 ? (
+              <tr><td colSpan={4} className="px-3 py-4 text-muted">No points yet.</td></tr>
+            ) : (
+              lines.map((l, i) => (
+                <tr key={`${l.sponsorId}-${l.what}-${i}`} className={`border-b border-line last:border-b-0 ${l.counts ? "" : "text-muted"}`}>
+                  <td className="whitespace-nowrap px-3 py-2">{fmt(l.at)}</td>
+                  <td className="px-3 py-2">
+                    {l.what}
+                    {l.type && <span className="text-muted"> · {l.type}</span>}
+                    {l.note && <span className={`block text-xs ${l.counts ? "text-muted" : "text-amber"}`}>{l.counts ? l.note : `Not counted: ${l.note}`}</span>}
+                  </td>
+                  <td className="px-3 py-2" dir="auto">{l.company}</td>
+                  <td className={`px-3 py-2 text-right font-semibold tabular-nums ${l.points < 0 ? "text-coral" : ""} ${l.counts ? "" : "line-through"}`}>
+                    {l.points > 0 ? "+" : ""}{l.points}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
