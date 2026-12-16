@@ -11,9 +11,9 @@ import { cn } from "@/lib/utils";
 
 export function Leaderboard() {
   const { profile } = useAuth();
-  const { scored, loading } = useSponsors();
+  const { sponsors, scored, loading } = useSponsors();
   const members = useMembers();
-  const team = computeTeam(members, scored);
+  const team = computeTeam(members, sponsors, scored);
 
   return (
     <div className="mx-auto max-w-4xl space-y-8">

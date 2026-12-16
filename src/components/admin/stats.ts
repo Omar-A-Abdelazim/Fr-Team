@@ -27,10 +27,15 @@ export function countBy(sponsors: Sponsor[], statuses: SponsorStatus[]) {
   return sponsors.filter((s) => statuses.includes(s.status)).length;
 }
 
-export function computeKpis(sponsors: Sponsor[]) {
+/**
+ * `scored` (optional) is the full points list: real entries plus the hidden ones that only carry points
+ * (same-company credits, repeat penalties, manual adjustments). Points come from it, so they match the
+ * leaderboard. Counts (logged, contacted, won) come from the real entries only.
+ */
+export function computeKpis(sponsors: Sponsor[], scored: Sponsor[] = sponsors) {
   const contacted = sponsors.filter((s) => s.status !== "not_contacted");
   const responded = contacted.filter((s) => RESPONDED.includes(s.status));
-  const score = sumScores(sponsors);
+  const score = sumScores(scored);
   return {
     logged: sponsors.length,
     contacted: contacted.length,
@@ -70,14 +75,14 @@ export type TeamRow = {
   byStatus: Partial<Record<SponsorStatus, number>>;
 };
 
-export function computeTeam(members: Member[], sponsors: Sponsor[]): TeamRow[] {
+export function computeTeam(members: Member[], sponsors: Sponsor[], scored: Sponsor[] = sponsors): TeamRow[] {
   return members
     .filter(isRanked)
     .map((member) => {
       const mine = sponsors.filter((s) => s.ownerId === member.id);
       const byStatus: Partial<Record<SponsorStatus, number>> = {};
       for (const s of mine) byStatus[s.status] = (byStatus[s.status] ?? 0) + 1;
-      const score = sumScores(mine);
+      const score = sumScores(scored === sponsors ? mine : scored.filter((s) => s.ownerId === member.id));
       return {
         member,
         entries: mine.length,

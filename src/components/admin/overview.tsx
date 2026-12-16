@@ -16,21 +16,25 @@ export function AdminOverview({
   greeting,
   name,
   sponsors,
+  scored = sponsors,
   members,
   viewOnly = false,
 }: {
   greeting: string;
   name: string;
   sponsors: Sponsor[];
+  /** Everything that carries points (see computeKpis). Defaults to `sponsors`. */
+  scored?: Sponsor[];
   members: Member[];
   /** HR: no approval queue, and member links open the HR profile. */
   viewOnly?: boolean;
 }) {
   const [range, setRange] = useState<Range>("all");
   const scoped = useMemo(() => filterByRange(sponsors, range), [sponsors, range]);
-  const kpis = useMemo(() => computeKpis(scoped), [scoped]);
+  const scopedScored = useMemo(() => filterByRange(scored, range), [scored, range]);
+  const kpis = useMemo(() => computeKpis(scoped, scopedScored), [scoped, scopedScored]);
   const funnel = useMemo(() => computeFunnel(scoped), [scoped]);
-  const team = useMemo(() => computeTeam(members, scoped), [members, scoped]);
+  const team = useMemo(() => computeTeam(members, scoped, scopedScored), [members, scoped, scopedScored]);
   const refusals = useMemo(() => computeRefusals(scoped), [scoped]);
 
   return (
